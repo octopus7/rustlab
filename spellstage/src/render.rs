@@ -1,0 +1,697 @@
+use crate::{
+    camera::Camera,
+    effects::{Light, ParticleVertex, Particles, Performance},
+    mesh::{Instance, Library, Solids, Vertex},
+    stage,
+    timeline::{DURATION, hash},
+};
+use anyhow::Result;
+use bytemuck::{Pod, Zeroable};
+use eframe::wgpu::{self as gpu, util::DeviceExt};
+use glam::{Mat4, Vec3, Vec4, vec3};
+use std::ops::Range;
+
+const HDR: gpu::TextureFormat = gpu::TextureFormat::Rgba16Float;
+const DISPLAY: gpu::TextureFormat = gpu::TextureFormat::Rgba8Unorm;
+const DEPTH: gpu::TextureFormat = gpu::TextureFormat::Depth32Float;
+const AA: u32 = 4;
+const SHADOW: u32 = 2048;
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+struct Globals {
+    view: Mat4,
+    unproject: Mat4,
+    daylight: Mat4,
+    eye_time: Vec4,
+    sun: Vec4,
+    lights: [Light; 4],
+    occluders: [Vec4; 30],
+}
+
+fn texture(
+    device: &gpu::Device,
+    name: &str,
+    [width, height]: [u32; 2],
+    format: gpu::TextureFormat,
+    samples: u32,
+) -> gpu::Texture {
+    let mut usage = gpu::TextureUsages::RENDER_ATTACHMENT;
+    if samples == 1 {
+        usage |= gpu::TextureUsages::TEXTURE_BINDING;
+    }
+    if format == DISPLAY {
+        usage |= gpu::TextureUsages::COPY_SRC;
+    }
+    device.create_texture(&gpu::TextureDescriptor {
+        label: Some(name),
+        size: gpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: samples,
+        dimension: gpu::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: &[],
+    })
+}
+
+fn noise(device: &gpu::Device, queue: &gpu::Queue) -> gpu::TextureView {
+    let bytes = (0..64 * 64 * 64)
+        .map(|i| (255. * hash(i)) as u8)
+        .collect::<Vec<_>>();
+    device
+        .create_texture_with_data(
+            queue,
+            &gpu::TextureDescriptor {
+                label: Some("Grain"),
+                size: gpu::Extent3d {
+                    width: 64,
+                    height: 64,
+                    depth_or_array_layers: 64,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: gpu::TextureDimension::D3,
+                format: gpu::TextureFormat::R8Unorm,
+                usage: gpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            },
+            Default::default(),
+            &bytes,
+        )
+        .create_view(&Default::default())
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Pass {
+    Shadow,
+    Sky,
+    Model,
+    Magic,
+    Mirror,
+    Glint,
+    Extract,
+    Reduce,
+    Spread,
+    Grade,
+}
+
+fn pipeline(device: &gpu::Device, shader: &gpu::ShaderModule, pass: Pass) -> gpu::RenderPipeline {
+    use Pass::*;
+    let solid=[
+        gpu::VertexBufferLayout{
+            array_stride:size_of::<Vertex>() as u64,step_mode:gpu::VertexStepMode::Vertex,
+            attributes:&const {gpu::vertex_attr_array![0=>Float32x3,1=>Float32x3]},
+        },
+        gpu::VertexBufferLayout{
+            array_stride:size_of::<Instance>() as u64,step_mode:gpu::VertexStepMode::Instance,
+            attributes:&const {gpu::vertex_attr_array![2=>Float32x4,3=>Float32x4,4=>Float32x4,5=>Float32x4,6=>Float32x4]},
+        },
+    ].map(Some);
+    let particles =
+        [gpu::VertexBufferLayout {
+            array_stride: size_of::<ParticleVertex>() as u64,
+            step_mode: gpu::VertexStepMode::Vertex,
+            attributes: &const {
+                gpu::vertex_attr_array![0=>Float32x3,1=>Float32x4,2=>Float32x2,3=>Float32]
+            },
+        }]
+        .map(Some);
+    let (vs, fs, layouts) = match pass {
+        Shadow => ("shadow_vs", "", solid.as_slice()),
+        Model => ("object_vs", "object_fs", solid.as_slice()),
+        Mirror => ("mirror_vs", "mirror_fs", solid.as_slice()),
+        Glint => ("glint_vs", "fx_fs", particles.as_slice()),
+        Sky => ("sky_vs", "sky_fs", &[][..]),
+        Magic => ("fx_vs", "fx_fs", particles.as_slice()),
+        Extract => ("full", "extract", &[][..]),
+        Reduce => ("full", "reduce", &[][..]),
+        Spread => ("full", "spread", &[][..]),
+        Grade => ("full", "grade", &[][..]),
+    };
+    let msaa = matches!(pass, Sky | Model | Magic);
+    let opacity = if matches!(pass, Magic | Glint) {
+        gpu::BlendFactor::OneMinusSrcAlpha
+    } else {
+        gpu::BlendFactor::One
+    };
+    let blend = matches!(pass, Spread | Magic | Glint).then_some(gpu::BlendState {
+        color: gpu::BlendComponent {
+            src_factor: gpu::BlendFactor::One,
+            dst_factor: opacity,
+            operation: gpu::BlendOperation::Add,
+        },
+        alpha: gpu::BlendComponent::REPLACE,
+    });
+    let targets = [Some(gpu::ColorTargetState {
+        format: if pass == Grade { DISPLAY } else { HDR },
+        blend,
+        write_mask: gpu::ColorWrites::ALL,
+    })];
+    device.create_render_pipeline(&gpu::RenderPipelineDescriptor {
+        label: Some(if pass == Shadow { vs } else { fs }),
+        layout: None,
+        vertex: gpu::VertexState {
+            module: shader,
+            entry_point: Some(vs),
+            compilation_options: Default::default(),
+            buffers: layouts,
+        },
+        fragment: (pass != Shadow).then_some(gpu::FragmentState {
+            module: shader,
+            entry_point: Some(fs),
+            compilation_options: Default::default(),
+            targets: &targets,
+        }),
+        primitive: gpu::PrimitiveState {
+            cull_mode: match pass {
+                Mirror => Some(gpu::Face::Front),
+                Shadow | Model => Some(gpu::Face::Back),
+                _ => None,
+            },
+            ..Default::default()
+        },
+        depth_stencil: (msaa || matches!(pass, Shadow | Mirror | Glint)).then_some(
+            gpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(matches!(pass, Shadow | Model | Mirror)),
+                depth_compare: Some(gpu::CompareFunction::LessEqual),
+                stencil: Default::default(),
+                bias: if pass == Shadow {
+                    gpu::DepthBiasState {
+                        constant: 2,
+                        slope_scale: 1.5,
+                        clamp: 0.,
+                    }
+                } else {
+                    Default::default()
+                },
+            },
+        ),
+        multisample: gpu::MultisampleState {
+            count: if msaa { AA } else { 1 },
+            ..Default::default()
+        },
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+fn bind<'a>(
+    device: &gpu::Device,
+    pipeline: &gpu::RenderPipeline,
+    bindings: impl IntoIterator<Item = gpu::BindingResource<'a>>,
+) -> gpu::BindGroup {
+    let entries = bindings
+        .into_iter()
+        .enumerate()
+        .map(|(i, resource)| gpu::BindGroupEntry {
+            binding: i as u32,
+            resource,
+        })
+        .collect::<Vec<_>>();
+    device.create_bind_group(&gpu::BindGroupDescriptor {
+        label: None,
+        layout: &pipeline.get_bind_group_layout(0),
+        entries: &entries,
+    })
+}
+
+struct Program {
+    pipeline: gpu::RenderPipeline,
+    group: gpu::BindGroup,
+}
+impl Program {
+    fn set(&self, pass: &mut gpu::RenderPass<'_>) {
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &self.group, &[]);
+    }
+}
+struct Bloom {
+    extract: gpu::RenderPipeline,
+    reduce: gpu::RenderPipeline,
+    spread: gpu::RenderPipeline,
+    grade: gpu::RenderPipeline,
+    sampler: gpu::Sampler,
+}
+
+struct Surface {
+    mirrored: gpu::TextureView,
+    mirror_depth: gpu::TextureView,
+    reflection: gpu::BindGroup,
+    scene: gpu::TextureView,
+    depth: gpu::TextureView,
+    hdr: gpu::TextureView,
+    layers: Vec<gpu::TextureView>,
+    down: Vec<gpu::BindGroup>,
+    up: Vec<gpu::BindGroup>,
+    finish: gpu::BindGroup,
+    output: gpu::TextureView,
+    image: gpu::Texture,
+}
+
+impl Surface {
+    fn new(device: &gpu::Device, b: &Bloom, model: &gpu::RenderPipeline, size: [u32; 2]) -> Self {
+        use gpu::BindingResource::{Sampler, TextureView as View};
+        let reflected = size.map(|v| (v / 2).max(1));
+        let mirrored = texture(device, "Glaze", reflected, HDR, 1).create_view(&Default::default());
+        let mirror_depth =
+            texture(device, "Glaze depth", reflected, DEPTH, 1).create_view(&Default::default());
+        let reflection = device.create_bind_group(&gpu::BindGroupDescriptor {
+            label: None,
+            layout: &model.get_bind_group_layout(1),
+            entries: &[
+                gpu::BindGroupEntry {
+                    binding: 0,
+                    resource: View(&mirrored),
+                },
+                gpu::BindGroupEntry {
+                    binding: 1,
+                    resource: Sampler(&b.sampler),
+                },
+            ],
+        });
+        let scene = texture(device, "Scene", size, HDR, AA).create_view(&Default::default());
+        let depth = texture(device, "Depth", size, DEPTH, AA).create_view(&Default::default());
+        let hdr = texture(device, "Resolve", size, HDR, 1).create_view(&Default::default());
+        let image = texture(device, "Print", size, DISPLAY, 1);
+        let output = image.create_view(&Default::default());
+        let mut layers: Vec<gpu::TextureView> = Vec::new();
+        let mut down = Vec::new();
+        let mut up = Vec::new();
+        for level in 1..=6 {
+            let smaller = size.map(|v| (v >> level).max(1u32));
+            let view = texture(device, "Bloom", smaller, HDR, 1).create_view(&Default::default());
+            let src = layers.last().unwrap_or(&hdr);
+            let kernel = if level == 1 { &b.extract } else { &b.reduce };
+            down.push(bind(device, kernel, [View(src), Sampler(&b.sampler)]));
+            if level > 1 {
+                up.push(bind(device, &b.spread, [View(&view), Sampler(&b.sampler)]));
+            }
+            layers.push(view);
+        }
+        let finish = bind(
+            device,
+            &b.grade,
+            [View(&hdr), Sampler(&b.sampler), View(&layers[0])],
+        );
+        Self {
+            mirrored,
+            mirror_depth,
+            reflection,
+            scene,
+            depth,
+            hdr,
+            layers,
+            down,
+            up,
+            finish,
+            output,
+            image,
+        }
+    }
+    fn postprocess(&self, encoder: &mut gpu::CommandEncoder, b: &Bloom) {
+        let mut fullscreen = |dst: &gpu::TextureView,
+                              pipe: &gpu::RenderPipeline,
+                              group: &gpu::BindGroup,
+                              additive: bool| {
+            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
+                color_attachments: &[Some(gpu::RenderPassColorAttachment {
+                    view: dst,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: gpu::Operations {
+                        load: if additive {
+                            gpu::LoadOp::Load
+                        } else {
+                            gpu::LoadOp::Clear(gpu::Color::BLACK)
+                        },
+                        store: gpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(pipe);
+            pass.set_bind_group(0, group, &[]);
+            pass.draw(0..3, 0..1);
+        };
+        for (i, group) in self.down.iter().enumerate() {
+            fullscreen(
+                &self.layers[i],
+                if i == 0 { &b.extract } else { &b.reduce },
+                group,
+                false,
+            );
+        }
+        for (i, group) in self.up.iter().enumerate().rev() {
+            fullscreen(&self.layers[i], &b.spread, group, true);
+        }
+        fullscreen(&self.output, &b.grade, &self.finish, false);
+    }
+}
+
+fn linear_sampler(device: &gpu::Device, repeat: bool, shadow: bool) -> gpu::Sampler {
+    let mode = if repeat {
+        gpu::AddressMode::Repeat
+    } else {
+        gpu::AddressMode::ClampToEdge
+    };
+    device.create_sampler(&gpu::SamplerDescriptor {
+        address_mode_u: mode,
+        address_mode_v: mode,
+        address_mode_w: mode,
+        mag_filter: gpu::FilterMode::Linear,
+        min_filter: gpu::FilterMode::Linear,
+        compare: shadow.then_some(gpu::CompareFunction::LessEqual),
+        ..Default::default()
+    })
+}
+
+pub struct Renderer {
+    uniform: gpu::Buffer,
+    depth: gpu::TextureView,
+    shadow: Program,
+    sky: Program,
+    objects: Program,
+    magic: Program,
+    mirror: Program,
+    glint: Program,
+    bloom: Bloom,
+    surface: Surface,
+
+    vertices: gpu::Buffer,
+    indices: gpu::Buffer,
+    ranges: Vec<Range<u32>>,
+    instances: gpu::Buffer,
+    particles: gpu::Buffer,
+    solids: Solids,
+    fx: Particles,
+    packed: Vec<Instance>,
+}
+
+fn dynamic_buffer(device: &gpu::Device, size: u64) -> gpu::Buffer {
+    device.create_buffer(&gpu::BufferDescriptor {
+        label: None,
+        size,
+        mapped_at_creation: false,
+        usage: gpu::BufferUsages::VERTEX | gpu::BufferUsages::COPY_DST,
+    })
+}
+
+fn upload(device: &gpu::Device, queue: &gpu::Queue, dst: &mut gpu::Buffer, data: &[u8]) {
+    if data.len() as u64 > dst.size() {
+        *dst = dynamic_buffer(device, data.len().next_power_of_two() as u64);
+    }
+    if !data.is_empty() {
+        queue.write_buffer(dst, 0, data);
+    }
+}
+
+impl Renderer {
+    pub fn new(device: &gpu::Device, queue: &gpu::Queue, size: [u32; 2]) -> Result<Self> {
+        use gpu::BindingResource::{Sampler, TextureView as View};
+        let scope = device.push_error_scope(gpu::ErrorFilter::Validation);
+        let scene = device.create_shader_module(gpu::include_wgsl!("scene.wgsl"));
+        let finish = device.create_shader_module(gpu::include_wgsl!("finish.wgsl"));
+        let uniform = device.create_buffer(&gpu::BufferDescriptor {
+            label: Some("Performance"),
+            size: size_of::<Globals>() as u64,
+            usage: gpu::BufferUsages::UNIFORM | gpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let depth = texture(device, "Sunlight", [SHADOW, SHADOW], DEPTH, 1)
+            .create_view(&Default::default());
+        let grain = noise(device, queue);
+        let cmp = linear_sampler(device, false, true);
+        let repeat = linear_sampler(device, true, false);
+        let make = |kind: Pass| {
+            let pipeline = pipeline(device, &scene, kind);
+            let group = match kind {
+                Pass::Model => bind(
+                    device,
+                    &pipeline,
+                    [
+                        uniform.as_entire_binding(),
+                        View(&depth),
+                        Sampler(&cmp),
+                        View(&grain),
+                        Sampler(&repeat),
+                    ],
+                ),
+                Pass::Sky => {
+                    let entries = [
+                        gpu::BindGroupEntry {
+                            binding: 0,
+                            resource: uniform.as_entire_binding(),
+                        },
+                        gpu::BindGroupEntry {
+                            binding: 3,
+                            resource: View(&grain),
+                        },
+                        gpu::BindGroupEntry {
+                            binding: 4,
+                            resource: Sampler(&repeat),
+                        },
+                    ];
+                    device.create_bind_group(&gpu::BindGroupDescriptor {
+                        label: None,
+                        layout: &pipeline.get_bind_group_layout(0),
+                        entries: &entries,
+                    })
+                }
+                _ => bind(device, &pipeline, [uniform.as_entire_binding()]),
+            };
+            Program { pipeline, group }
+        };
+        let shadow = make(Pass::Shadow);
+        let sky = make(Pass::Sky);
+        let objects = make(Pass::Model);
+        let magic = make(Pass::Magic);
+        let mirror = make(Pass::Mirror);
+        let glint = make(Pass::Glint);
+        let bloom = Bloom {
+            extract: pipeline(device, &finish, Pass::Extract),
+            reduce: pipeline(device, &finish, Pass::Reduce),
+            spread: pipeline(device, &finish, Pass::Spread),
+            grade: pipeline(device, &finish, Pass::Grade),
+            sampler: linear_sampler(device, false, false),
+        };
+        let surface = Surface::new(device, &bloom, &objects.pipeline, size);
+        if let Some(err) = pollster::block_on(scope.pop()) {
+            anyhow::bail!("{err}")
+        }
+        let library = Library::new();
+        let vertices = device.create_buffer_init(&gpu::util::BufferInitDescriptor {
+            label: Some("Turned solids"),
+            contents: bytemuck::cast_slice(&library.vertices),
+            usage: gpu::BufferUsages::VERTEX,
+        });
+        let indices = device.create_buffer_init(&gpu::util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&library.indices),
+            usage: gpu::BufferUsages::INDEX,
+        });
+        let instances = dynamic_buffer(device, 128 * 1024);
+        let particles = dynamic_buffer(device, 1024 * 1024);
+        Ok(Self {
+            uniform,
+            depth,
+            shadow,
+            sky,
+            objects,
+            magic,
+            mirror,
+            glint,
+            bloom,
+            surface,
+            vertices,
+            indices,
+            ranges: library.ranges,
+            instances,
+            particles,
+            solids: Solids::default(),
+            fx: Particles::default(),
+            packed: Vec::new(),
+        })
+    }
+
+    pub fn image(&self) -> &gpu::Texture {
+        &self.surface.image
+    }
+    pub fn resize(&mut self, device: &gpu::Device, size: [u32; 2]) -> bool {
+        if self.size() == size {
+            return false;
+        }
+        self.surface = Surface::new(device, &self.bloom, &self.objects.pipeline, size);
+        true
+    }
+    fn size(&self) -> [u32; 2] {
+        [self.image().width(), self.image().height()]
+    }
+
+    fn prepare(&mut self, device: &gpu::Device, queue: &gpu::Queue, t: f32, camera: Camera) {
+        let t = t.rem_euclid(DURATION);
+        let [width, height] = self.size();
+        let act = Performance::new(t);
+        let view = camera.view(width as f32 / height as f32, act.magic, t);
+        self.solids.reset();
+        stage::draw(&mut self.solids, t);
+        act.draw(&view, &mut self.solids, &mut self.fx);
+        self.packed.clear();
+        for batch in &self.solids.batches {
+            self.packed.extend_from_slice(batch)
+        }
+        upload(
+            device,
+            queue,
+            &mut self.instances,
+            bytemuck::cast_slice(&self.packed),
+        );
+        upload(
+            device,
+            queue,
+            &mut self.particles,
+            bytemuck::cast_slice(&self.fx.vertices),
+        );
+        let sun = vec3(-0.641, 0.904, 0.351).normalize();
+        let center = vec3(0., 0.65, 0.);
+        let daylight =
+            glam::camera::rh::proj::directx::orthographic(-3.65, 3.65, -3.65, 3.65, 0.01, 14.)
+                * glam::camera::rh::view::look_at_mat4(center + 7. * sun, center, Vec3::Y);
+        let mut occluders = [Vec4::ZERO; 30];
+        for (i, p) in [&act.caster, &act.enemy].into_iter().enumerate() {
+            let o = &mut occluders[i * 15..i * 15 + 15];
+            o[0] = p.head.p.extend(0.101);
+            o[1] = p.chest.shift(0., 0.186, 0.).p.extend(0.142);
+            o[2] = p.hip.shift(0., 0.028, 0.).p.extend(0.115);
+            for j in 0..2 {
+                let k = 3 + j * 6;
+                o[k] = p.shoulders[j].p.extend(0.09);
+                o[k + 1] = p.elbows[j].extend(0.069);
+                o[k + 2] = p.hands[j].shift(0., 0.05, 0.).p.extend(0.053);
+                o[k + 3] = p.knees[j].extend(0.094);
+                o[k + 4] = p.feet[j].shift(0.1, 0.038, 0.).p.extend(0.082);
+                o[k + 5] = p.feet[j].shift(-0.012, 0.040, 0.).p.extend(0.078);
+            }
+        }
+        let info = Globals {
+            view: view.matrix,
+            unproject: view.matrix.inverse(),
+            daylight,
+            eye_time: view.eye.extend(t),
+            sun: sun.extend(0.),
+            lights: act.lights,
+            occluders,
+        };
+        queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&info));
+    }
+
+    fn solids(&self, pass: &mut gpu::RenderPass<'_>) {
+        pass.set_vertex_buffer(0, self.vertices.slice(..));
+        pass.set_vertex_buffer(1, self.instances.slice(..));
+        pass.set_index_buffer(self.indices.slice(..), gpu::IndexFormat::Uint32);
+        let mut first = 0;
+        for (range, batch) in self.ranges.iter().zip(&self.solids.batches) {
+            let count = batch.len() as u32;
+            if count > 0 {
+                pass.draw_indexed(range.clone(), 0, first..first + count);
+                first += count;
+            }
+        }
+    }
+
+    pub fn draw(
+        &mut self,
+        device: &gpu::Device,
+        queue: &gpu::Queue,
+        encoder: &mut gpu::CommandEncoder,
+        t: f32,
+        camera: Camera,
+    ) {
+        self.prepare(device, queue, t, camera);
+        {
+            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
+                label: Some("Shadow"),
+                depth_stencil_attachment: Some(gpu::RenderPassDepthStencilAttachment {
+                    view: &self.depth,
+                    stencil_ops: None,
+                    depth_ops: Some(gpu::Operations {
+                        load: gpu::LoadOp::Clear(1.),
+                        store: gpu::StoreOp::Store,
+                    }),
+                }),
+                ..Default::default()
+            });
+            self.shadow.set(&mut pass);
+            self.solids(&mut pass);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
+                label: Some("Polished floor"),
+                color_attachments: &[Some(gpu::RenderPassColorAttachment {
+                    view: &self.surface.mirrored,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: gpu::Operations {
+                        load: gpu::LoadOp::Clear(gpu::Color::BLACK),
+                        store: gpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(gpu::RenderPassDepthStencilAttachment {
+                    view: &self.surface.mirror_depth,
+                    stencil_ops: None,
+                    depth_ops: Some(gpu::Operations {
+                        load: gpu::LoadOp::Clear(1.),
+                        store: gpu::StoreOp::Discard,
+                    }),
+                }),
+                ..Default::default()
+            });
+            self.mirror.set(&mut pass);
+            self.solids(&mut pass);
+            if !self.fx.vertices.is_empty() {
+                self.glint.set(&mut pass);
+                pass.set_vertex_buffer(0, self.particles.slice(..));
+                pass.draw(0..self.fx.vertices.len() as u32, 0..1);
+            }
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
+                label: Some("Duel"),
+                color_attachments: &[Some(gpu::RenderPassColorAttachment {
+                    view: &self.surface.scene,
+                    resolve_target: Some(&self.surface.hdr),
+                    depth_slice: None,
+                    ops: gpu::Operations {
+                        load: gpu::LoadOp::Clear(gpu::Color::BLACK),
+                        store: gpu::StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: Some(gpu::RenderPassDepthStencilAttachment {
+                    view: &self.surface.depth,
+                    stencil_ops: None,
+                    depth_ops: Some(gpu::Operations {
+                        load: gpu::LoadOp::Clear(1.),
+                        store: gpu::StoreOp::Discard,
+                    }),
+                }),
+                ..Default::default()
+            });
+            self.sky.set(&mut pass);
+            pass.draw(0..3, 0..1);
+            self.objects.set(&mut pass);
+            pass.set_bind_group(1, &self.surface.reflection, &[]);
+            self.solids(&mut pass);
+            if !self.fx.vertices.is_empty() {
+                self.magic.set(&mut pass);
+                pass.set_vertex_buffer(0, self.particles.slice(..));
+                pass.draw(0..self.fx.vertices.len() as u32, 0..1);
+            }
+        }
+        self.surface.postprocess(encoder, &self.bloom);
+    }
+}
