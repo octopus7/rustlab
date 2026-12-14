@@ -4,6 +4,10 @@
 
 Rust Lab is a collection of Rust experiments in 3D effects and animation.
 
+## Skillbook
+
+[Abyssal Bind in 15 snapshots](skillbook/docs/abyssal-bind.md)
+
 ## SFX Lab
 
 [SFX Lab](sfxlab/README.md) pairs a live showcase with an offline GPU renderer built for parallel work.

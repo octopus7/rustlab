@@ -4,6 +4,10 @@
 
 Rust Lab은 Rust로 3D 이펙트와 애니메이션을 실험하는 저장소입니다.
 
+## 스킬북
+
+[심연의 구속 15단계 비교](skillbook/docs/abyssal-bind.ko.md)
+
 ## SFX Lab
 
 [SFX Lab](sfxlab/README.ko.md)은 여러 작업을 동시에 검증할 수 있도록 실시간 쇼케이스와 오프라인 GPU 렌더러를 함께 제공합니다.

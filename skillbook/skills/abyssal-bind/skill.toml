@@ -1,0 +1,49 @@
+format = 1
+id = "abyssal-bind"
+title = "심연의 구속"
+english = "Abyssal Bind"
+class = "심연술사"
+tags = ["액티브", "단일 대상", "이동 불가"]
+description = "적의 그림자를 검은 바다로 바꾼다.\n심연의 촉수 세 가닥이 두 다리와 허리를\n휘감아 2초 동안 이동을 막는다."
+stat_labels = ["속성", "구속 시간", "전체 동작"]
+stats = ["심연", "2.00초", "4.00초"]
+duration = 4.0
+phases = ["시전", "전조", "출현", "포박", "구속", "해제", "잔물결"]
+cues = [0.0, 0.35, 0.65, 0.85, 1.10, 3.10, 3.50]
+
+# kind, copies, U divisions, V divisions
+surfaces = [[0,3,168,32], [1,120,14,7]]
+effects = [[3,50,20,3], [4,6,108,1], [2,83,1,1], [1,333,1,1],
+    [7,3,88,1], [8,27,1,1], [9,3,96,1], [10,3,1,1], [11,57,1,1],
+    [0,3,1,1], [5,3,80,1], [6,36,1,1]]
+# time, look-at X/Y, frame height, added yaw and pitch
+camera = [
+  [0,0.10,0.91,2.90,0,0],
+  [0.462,0.06,0.96,2.78,4,-1],
+  [0.943,0.32,1.02,3.02,-4,-2],
+  [1.217,1.61,0.846,2.515,-6,-4],
+  [2.854,1.641,0.816,2.41,4,0],
+  [3.094,1.665,0.858,2.56,4.28,1.5],
+  [3.493,0.162,0.884,2.98,3,4],
+  [3.999,0.10,0.91,2.90,0,0]
+]
+
+[en]
+title = "Abyssal Bind"
+english = "Binding Spell"
+class = "Abyssalist"
+tags = ["Active", "Single target", "Root"]
+description = "Turn a foe’s shadow into a dark sea.\nThree tentacles coil around their legs\nand waist, rooting them for 2 seconds."
+stat_labels = ["Element", "Root duration", "Full sequence"]
+stats = ["Abyss", "2.00 s", "4.00 s"]
+phases = ["Cast", "Omen", "Rise", "Bind", "Bound", "Release", "Ripples"]
+
+[ja]
+title = "深淵の束縛"
+english = "Abyssal Bind"
+class = "深淵術師"
+tags = ["アクティブ", "単体", "移動不可"]
+description = "敵の影を黒い海に変える。\n深淵から現れた三本の触手が両脚と腰に\n絡みつき、2秒間移動を封じる。"
+stat_labels = ["属性", "束縛時間", "全体の長さ"]
+stats = ["深淵", "2.00秒", "4.00秒"]
+phases = ["詠唱", "予兆", "出現", "捕縛", "束縛", "解除", "波紋"]

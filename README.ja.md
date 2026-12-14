@@ -4,6 +4,10 @@
 
 Rust Lab は、Rust を使って 3D エフェクトとアニメーションを試作するリポジトリです。
 
+## スキルブック
+
+[深淵の束縛の制作過程を15段階で比較](skillbook/docs/abyssal-bind.ja.md)
+
 ## SFX Lab
 
 [SFX Lab](sfxlab/README.ja.md) では、リアルタイムのショーケースと、並行作業向けのオフライン GPU レンダラーを組み合わせています。
