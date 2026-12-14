@@ -28,17 +28,41 @@ impl Browser {
 
     fn filter(&mut self, effects: &[Effect], query: &str, keep_id: Option<&str>) {
         let query = query.trim().to_lowercase();
-        self.matches = effects
+        // Keep the original size ordering within a rank. Typing an exact
+        // ID still selects that scene even if a different description matches.
+        let mut ranked: Vec<_> = effects
             .iter()
             .enumerate()
-            .filter(|(_, e)| {
-                e.id.contains(&query)
-                    || e.meta
-                        .as_ref()
-                        .is_ok_and(|m| m.title.to_lowercase().contains(&query))
+            .filter_map(|(i, e)| {
+                if query.is_empty() || e.id == query {
+                    return Some((0, i));
+                }
+                let meta = e.meta.as_ref().ok();
+                let title = meta.map(|m| m.title.to_lowercase()).unwrap_or_default();
+                if title == query {
+                    return Some((0, i));
+                }
+                let description = meta
+                    .map(|m| m.description.to_lowercase())
+                    .unwrap_or_default();
+                let mut rank = 1;
+                for word in query.split_whitespace() {
+                    if let Some(scale) = word.strip_prefix('#') {
+                        if !meta.is_some_and(|m| m.scale.eq_ignore_ascii_case(scale)) {
+                            return None;
+                        }
+                    } else if !e.id.contains(word) && !title.contains(word) {
+                        if !description.contains(word) {
+                            return None;
+                        }
+                        rank = 2;
+                    }
+                }
+                Some((rank, i))
             })
-            .map(|(i, _)| i)
             .collect();
+        ranked.sort_unstable();
+        self.matches = ranked.into_iter().map(|(_, i)| i).collect();
         let keep = self
             .matches
             .iter()
@@ -184,11 +208,12 @@ impl Lab {
         let header = if self.clean {
             ui::Header::default()
         } else {
-            ui::header(ui, rect, effect, &mut self.search)
+            ui::header(ui, rect, effect, &mut self.search, self.view.matches.len())
         };
         let pressed = |key| ui.input(|i| i.key_pressed(key));
         if header.changed {
             self.view.filter(&self.effects, &self.search, None);
+            ui.ctx().request_repaint();
         }
         if header.reload || pressed(Key::F5) {
             self.reload(gpu);
@@ -233,9 +258,13 @@ impl Lab {
         if self.view.detail && (pressed(Key::H) || footer.hide) {
             self.clean = !self.clean;
         }
-        let direction =
-            footer.step + pressed(Key::ArrowRight) as isize - pressed(Key::ArrowLeft) as isize;
-        if direction != 0 {
+        let direction = footer.step + (pressed(Key::ArrowRight) || pressed(Key::PageDown)) as isize
+            - (pressed(Key::ArrowLeft) || pressed(Key::PageUp)) as isize;
+        if pressed(Key::Home) {
+            self.view.cursor = 0;
+        } else if pressed(Key::End) {
+            self.view.cursor = self.view.matches.len().saturating_sub(1) / stride * stride;
+        } else if direction != 0 {
             self.view.step(direction);
         }
         if !self.view.detail {
@@ -477,5 +506,20 @@ mod tests {
         assert!(!view.detail);
         view.filter(&effects, "", None);
         assert_eq!(view.visible().len(), 4);
+    }
+
+    #[test]
+    fn search_combines_scale_and_description_but_favors_an_exact_title() {
+        let mut effects = fire_scenes();
+        effects[0].meta.as_mut().unwrap().description = "A campfire in brass".to_owned();
+        let mut view = Browser::new(effects.len(), None);
+        view.filter(&effects, "Campfire", None);
+        assert_eq!(view.visible(), &[2, 0]);
+        view.filter(&effects, "brass   #xs   CANDLE", None);
+        assert_eq!(view.visible(), &[0]);
+        view.filter(&effects, "#s", None);
+        assert_eq!(view.visible(), &[1]);
+        view.filter(&effects, "  ", None);
+        assert_eq!(view.visible(), &[0, 1, 2, 3]);
     }
 }

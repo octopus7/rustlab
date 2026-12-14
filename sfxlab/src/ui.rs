@@ -109,7 +109,13 @@ pub struct Header {
     pub back: bool,
 }
 
-pub fn header(ui: &mut Ui, rect: Rect, detail: Option<&Effect>, query: &mut String) -> Header {
+pub fn header(
+    ui: &mut Ui,
+    rect: Rect,
+    detail: Option<&Effect>,
+    query: &mut String,
+    matches: usize,
+) -> Header {
     let mut result = Header::default();
     let left = rect.left_top() + vec2(MARGIN, 40.0);
     let right = pos2(rect.right() - MARGIN, left.y);
@@ -147,15 +153,32 @@ pub fn header(ui: &mut Ui, rect: Rect, detail: Option<&Effect>, query: &mut Stri
     } else {
         brand(ui.painter(), left);
         let search = Rect::from_center_size(right - vec2(232.0, 0.0), vec2(232.0, 34.0));
+        if rect.width() >= 840.0 {
+            ui.painter().text(
+                search.left_center() - vec2(18.0, 0.0),
+                Align2::RIGHT_CENTER,
+                format!(
+                    "{matches} {}",
+                    if matches == 1 { "effect" } else { "effects" }
+                ),
+                FontId::proportional(15.0),
+                MUTED,
+            );
+        }
         let frame = egui::Frame::NONE
             .fill(PANEL)
             .corner_radius(8)
             .inner_margin(egui::Margin::symmetric(12, 7));
         let field = egui::TextEdit::singleline(query)
             .font(FontId::proportional(15.0))
-            .hint_text("Search effects")
+            .hint_text("Search effects or #size")
             .frame(frame);
-        let response = ui.place(search, field);
+        let response = ui.place(search, field).on_hover_text(
+            "Match names, IDs and descriptions. Combine words with #XS, #S, #M, #L or #XL.\nTry  fire #L",
+        );
+        if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
+            response.request_focus();
+        }
         result.editing = response.has_focus() || response.lost_focus();
         result.changed = response.changed();
     }
@@ -179,7 +202,13 @@ pub fn tile(rect: Rect, slot: usize, detail: bool, clean: bool) -> Rect {
 pub fn card(ui: &Ui, rect: Rect, effect: &Effect, slot: usize) -> bool {
     let response = ui
         .interact(rect, ui.id().with(&effect.id), Sense::click())
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_ui(|ui| {
+            ui.monospace(&effect.id);
+            if let Ok(meta) = &effect.meta {
+                ui.label(&meta.description);
+            }
+        });
     let active = response.hovered() || response.has_focus();
     let p = ui.painter_at(rect);
     p.rect_stroke(

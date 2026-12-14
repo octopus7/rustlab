@@ -102,6 +102,7 @@ impl Scene {
         let source = [
             wgsl,
             include_str!("common.wgsl"),
+            include_str!("light.wgsl"),
             include_str!("screen.wgsl"),
         ]
         .join("\n");
