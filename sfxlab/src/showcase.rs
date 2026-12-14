@@ -1,0 +1,481 @@
+use crate::{
+    catalog::{self, Effect},
+    render, ui,
+};
+use eframe::{
+    egui::{self, Key, TextureId},
+    egui_wgpu::RenderState,
+    wgpu,
+};
+use std::{collections::HashMap, path::PathBuf};
+
+const PER_PAGE: usize = 4;
+
+struct Browser {
+    matches: Vec<usize>,
+    cursor: usize,
+    detail: bool,
+}
+
+impl Browser {
+    fn new(len: usize, selected: Option<usize>) -> Self {
+        Self {
+            matches: (0..len).collect(),
+            cursor: selected.unwrap_or(0),
+            detail: selected.is_some(),
+        }
+    }
+
+    fn filter(&mut self, effects: &[Effect], query: &str, keep_id: Option<&str>) {
+        let query = query.trim().to_lowercase();
+        self.matches = effects
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| {
+                e.id.contains(&query)
+                    || e.meta
+                        .as_ref()
+                        .is_ok_and(|m| m.title.to_lowercase().contains(&query))
+            })
+            .map(|(i, _)| i)
+            .collect();
+        let keep = self
+            .matches
+            .iter()
+            .position(|&i| Some(effects[i].id.as_str()) == keep_id);
+        self.cursor = keep.unwrap_or(0);
+        self.detail &= keep.is_some();
+    }
+
+    fn stride(&self) -> usize {
+        if self.detail { 1 } else { PER_PAGE }
+    }
+
+    fn visible(&self) -> &[usize] {
+        let start = self.cursor / self.stride() * self.stride();
+        &self.matches[start..(start + self.stride()).min(self.matches.len())]
+    }
+
+    fn step(&mut self, direction: isize) {
+        let stride = self.stride();
+        let pages = self.matches.len().div_ceil(stride);
+        if pages > 0 {
+            let page = (self.cursor / stride) as isize;
+            self.cursor = (page + direction).rem_euclid(pages as isize) as usize * stride;
+        }
+    }
+
+    fn open(&mut self, slot: usize) {
+        if slot < self.visible().len() {
+            self.cursor = self.cursor / PER_PAGE * PER_PAGE + slot;
+            self.detail = true;
+        }
+    }
+}
+
+struct Preview {
+    scene: render::Scene,
+    image: wgpu::Texture,
+    id: TextureId,
+}
+
+impl Preview {
+    fn new(
+        gpu: &RenderState,
+        noise: &render::Noise,
+        effect: &Effect,
+        [w, h]: [u32; 2],
+    ) -> anyhow::Result<Self> {
+        let scene = render::Scene::compile(&gpu.device, noise, effect)?;
+        let image = render::texture(&gpu.device, w, h);
+        let id = gpu.renderer.write().register_native_texture(
+            &gpu.device,
+            &image.create_view(&Default::default()),
+            wgpu::FilterMode::Linear,
+        );
+        Ok(Self { scene, image, id })
+    }
+
+    fn resize(&mut self, gpu: &RenderState, [w, h]: [u32; 2]) {
+        if self.image.width() != w || self.image.height() != h {
+            self.image = render::texture(&gpu.device, w, h);
+            gpu.renderer.write().update_egui_texture_from_wgpu_texture(
+                &gpu.device,
+                &self.image.create_view(&Default::default()),
+                wgpu::FilterMode::Linear,
+                self.id,
+            );
+        }
+    }
+}
+
+struct Lab {
+    noise: render::Noise,
+    camera: render::Camera,
+    home: render::Camera,
+    orbit: bool,
+    root: PathBuf,
+    effects: Vec<Effect>,
+    view: Browser,
+    previews: HashMap<usize, Result<Preview, String>>,
+    search: String,
+    time: f32,
+    paused: bool,
+    clean: bool,
+    error: Option<String>,
+}
+
+impl Lab {
+    fn new(
+        gpu: &RenderState,
+        root: PathBuf,
+        effects: Vec<Effect>,
+        selected: Option<usize>,
+        camera: render::Camera,
+    ) -> Self {
+        Self {
+            noise: render::Noise::new(&gpu.device, &gpu.queue),
+            camera,
+            home: camera,
+            orbit: false,
+            root,
+            view: Browser::new(effects.len(), selected),
+            effects,
+            previews: HashMap::new(),
+            search: String::new(),
+            time: 0.0,
+            paused: false,
+            clean: false,
+            error: None,
+        }
+    }
+    fn release_hidden(&mut self, gpu: &RenderState, all: bool) {
+        self.previews.retain(|i, preview| {
+            let keep = !all && self.view.visible().contains(i);
+            if !keep && let Ok(preview) = preview {
+                gpu.renderer.write().free_texture(&preview.id);
+            }
+            keep
+        });
+    }
+
+    fn reload(&mut self, gpu: &RenderState) {
+        match catalog::discover(&self.root) {
+            Ok(effects) => {
+                self.release_hidden(gpu, true);
+                let keep = self
+                    .view
+                    .visible()
+                    .first()
+                    .map(|&i| self.effects[i].id.as_str());
+                self.view.filter(&effects, &self.search, keep);
+                self.effects = effects;
+                self.error = None;
+            }
+            Err(e) => self.error = Some(format!("{e:#}")),
+        }
+    }
+
+    fn controls(&mut self, ui: &mut egui::Ui, gpu: &RenderState, rect: egui::Rect) {
+        let effect = self
+            .view
+            .detail
+            .then(|| &self.effects[self.view.visible()[0]]);
+        let header = if self.clean {
+            ui::Header::default()
+        } else {
+            ui::header(ui, rect, effect, &mut self.search)
+        };
+        let pressed = |key| ui.input(|i| i.key_pressed(key));
+        if header.changed {
+            self.view.filter(&self.effects, &self.search, None);
+        }
+        if header.reload || pressed(Key::F5) {
+            self.reload(gpu);
+        }
+        let stride = self.view.stride();
+        let footer = if self.clean {
+            ui::Footer::default()
+        } else {
+            ui::footer(
+                ui,
+                rect,
+                self.view.cursor / stride,
+                self.view.matches.len().div_ceil(stride),
+                self.view.detail,
+                self.paused,
+                self.time,
+            )
+        };
+        if header.editing {
+            if pressed(Key::Enter) {
+                self.view.open(0);
+            }
+            return;
+        }
+        if header.back || pressed(Key::Escape) {
+            self.clean = false;
+            self.view.detail = false;
+        }
+        if footer.toggle || pressed(Key::Space) {
+            self.paused = !self.paused;
+        }
+        if footer.restart || pressed(Key::R) {
+            self.time = 0.0;
+        }
+        if self.view.detail && pressed(Key::O) {
+            self.orbit = !self.orbit;
+        }
+        if pressed(Key::C) {
+            self.orbit = false;
+            self.camera = self.home;
+        }
+        if self.view.detail && (pressed(Key::H) || footer.hide) {
+            self.clean = !self.clean;
+        }
+        let direction =
+            footer.step + pressed(Key::ArrowRight) as isize - pressed(Key::ArrowLeft) as isize;
+        if direction != 0 {
+            self.view.step(direction);
+        }
+        if !self.view.detail {
+            self.clean = false;
+            self.orbit = false;
+            if let Some(slot) = [Key::Num1, Key::Num2, Key::Num3, Key::Num4]
+                .into_iter()
+                .position(pressed)
+            {
+                self.view.open(slot);
+            }
+        }
+    }
+}
+
+impl eframe::App for Lab {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.paint(ui, frame.wgpu_render_state().expect("wgpu renderer"));
+    }
+}
+
+impl Lab {
+    fn paint(&mut self, ui: &mut egui::Ui, gpu: &RenderState) {
+        let rect = ui.max_rect();
+        ui.painter().rect_filled(rect, 0, ui::BACKGROUND);
+        let dt = ui.input(|i| i.stable_dt.min(0.1));
+        let previous = (self.view.detail, self.view.cursor, self.clean, self.paused);
+        self.controls(ui, gpu, rect);
+        if !self.paused {
+            self.time += dt;
+        }
+        if !self.paused || previous != (self.view.detail, self.view.cursor, self.clean, self.paused)
+        {
+            ui.ctx().request_repaint();
+        }
+        if self.view.detail {
+            let area = ui::tile(rect, 0, true, self.clean);
+            let drag = ui
+                .interact(area, ui.id().with("orbit"), egui::Sense::drag())
+                .on_hover_cursor(egui::CursorIcon::Grab);
+            if drag.dragged() {
+                self.orbit = false;
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            }
+            if self.orbit {
+                self.camera.yaw += 22.5 * dt;
+                ui.ctx().request_repaint();
+            }
+            let delta = drag.drag_delta();
+            self.camera.yaw = (self.camera.yaw - delta.x * 0.35).rem_euclid(360.0);
+            self.camera.pitch = (self.camera.pitch + delta.y * 0.25).clamp(0.0, 80.0);
+            if drag.hovered() {
+                let zoom = ui.input(|i| i.smooth_scroll_delta.y * 0.002);
+                self.camera.zoom = (self.camera.zoom * zoom.exp()).clamp(0.5, 2.0);
+            }
+        }
+        self.release_hidden(gpu, false);
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let mut open = None;
+        for (slot, &i) in self.view.visible().iter().enumerate() {
+            let effect = &self.effects[i];
+            let tile = ui::tile(rect, slot, self.view.detail, self.clean);
+            let size = tile.size() * ui.ctx().pixels_per_point();
+            let px = [
+                size.x.round().max(1.0) as u32,
+                size.y.round().max(1.0) as u32,
+            ];
+            let preview = self.previews.entry(i).or_insert_with(|| {
+                Preview::new(gpu, &self.noise, effect, px).map_err(|e| {
+                    eprintln!("{}: {e:#}", effect.id);
+                    format!("{e:#}")
+                })
+            });
+            match preview {
+                Ok(p) => {
+                    p.resize(gpu, px);
+                    let camera = if self.view.detail {
+                        self.camera
+                    } else {
+                        self.home
+                    };
+                    p.scene
+                        .draw(&gpu.queue, &mut encoder, &p.image, self.time, camera);
+                    egui::Image::new((p.id, tile.size()))
+                        .corner_radius(if self.clean { 0 } else { 12 })
+                        .paint_at(ui, tile);
+                }
+                Err(e) => ui::message(ui, tile, "Shader error   /   F5 to retry", e),
+            }
+            if !self.view.detail && ui::card(ui, tile, effect, slot) {
+                open = Some(slot);
+            }
+        }
+        gpu.queue.submit([encoder.finish()]);
+        if let Some(slot) = open {
+            self.view.open(slot);
+            ui.ctx().request_repaint();
+        }
+        if let Some(err) = &self.error {
+            ui::message(ui, rect, "Reload failed", err);
+        } else if self.view.visible().is_empty() {
+            ui::message(
+                ui,
+                rect,
+                "No effects found",
+                "Clear the search or press F5 to refresh.",
+            );
+        }
+    }
+}
+
+pub fn run(
+    root: PathBuf,
+    effects: Vec<Effect>,
+    selected: Option<usize>,
+    camera: render::Camera,
+) -> anyhow::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1160.0, 800.0])
+            .with_min_inner_size([720.0, 510.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "SFX Lab",
+        options,
+        Box::new(move |ctx| {
+            ui::style(&ctx.egui_ctx);
+            let gpu = ctx.wgpu_render_state.as_ref().expect("wgpu renderer");
+            Ok(Box::new(Lab::new(gpu, root, effects, selected, camera)))
+        }),
+    )
+    .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    // Other authors may have unfinished scenes in the same checkout.
+    fn fire_scenes() -> Vec<Effect> {
+        ["candle", "torch", "campfire", "inferno"]
+            .map(|id| Effect::load(Path::new("effects"), id))
+            .into()
+    }
+
+    #[test]
+    #[ignore = "needs a graphics adapter, no window"]
+    fn paused_scene_can_orbit_reset_and_return_to_the_gallery_offline() {
+        let gpu = pollster::block_on(RenderState::create(
+            &Default::default(),
+            &wgpu::Instance::default(),
+            None,
+            Default::default(),
+        ))
+        .unwrap();
+        let root = PathBuf::from("effects");
+        let effects = fire_scenes();
+        let camera = render::Camera {
+            yaw: 33.0,
+            pitch: 12.0,
+            zoom: 1.0,
+        };
+        let mut lab = Lab::new(&gpu, root, effects, None, camera);
+        let ctx = egui::Context::default();
+        ui::style(&ctx);
+        let tick = |app: &mut Lab, key| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(720.0, 510.0),
+                )),
+                events: [true, false]
+                    .map(|pressed| egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: Default::default(),
+                    })
+                    .into(),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| app.paint(ui, &gpu));
+            // The test renders the 3D targets without presenting a window.
+            output.textures_delta.clear();
+        };
+        tick(&mut lab, Key::Space);
+        assert!(lab.paused);
+        assert_eq!(lab.previews.len(), 4);
+        assert!(lab.previews.values().all(Result::is_ok));
+        let time = lab.time;
+        tick(&mut lab, Key::Num3);
+        assert!(lab.view.detail);
+        assert_eq!(lab.previews.len(), 1);
+        assert_eq!(lab.effects[lab.view.visible()[0]].id, "campfire");
+        tick(&mut lab, Key::O);
+        tick(&mut lab, Key::H);
+        assert!(lab.clean && lab.camera.yaw != camera.yaw);
+        assert_eq!(lab.time, time);
+        tick(&mut lab, Key::C);
+        assert_eq!(lab.camera.yaw, camera.yaw);
+        tick(&mut lab, Key::Escape);
+        assert_eq!(lab.previews.len(), 4);
+        assert!(!lab.view.detail && !lab.clean);
+        tick(&mut lab, Key::Space);
+        assert!(!lab.paused);
+        assert!(lab.time > time);
+    }
+
+    #[test]
+    fn partial_last_page_wraps_and_returns_to_the_page_of_the_open_effect() {
+        let mut view = Browser::new(6, None);
+        view.step(-1);
+        assert_eq!(view.visible(), &[4, 5]);
+        view.open(1);
+        assert_eq!(view.visible(), &[5]);
+        view.step(1);
+        assert_eq!(view.visible(), &[0]);
+        view.step(-1);
+        view.detail = false;
+        assert_eq!(view.visible(), &[4, 5]);
+        view.open(3);
+        assert!(!view.detail);
+    }
+
+    #[test]
+    fn filter_recovers_from_no_results_and_preserves_direct_selection_on_reload() {
+        let effects = fire_scenes();
+        let i = effects.iter().position(|e| e.id == "campfire").unwrap();
+        let mut view = Browser::new(effects.len(), Some(i));
+        assert_eq!(view.visible(), &[i]);
+        view.filter(&effects, "FIRE", Some("campfire"));
+        assert_eq!(view.visible(), &[i]);
+        view.filter(&effects, "none-such", Some("campfire"));
+        view.step(1);
+        assert!(view.visible().is_empty());
+        assert!(!view.detail);
+        view.filter(&effects, "", None);
+        assert_eq!(view.visible().len(), 4);
+    }
+}

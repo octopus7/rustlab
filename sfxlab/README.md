@@ -1,0 +1,66 @@
+# SFX Lab
+
+Rust와 wgpu로 만든 3D 이펙트 쇼케이스다. 촛불, 황동 화로, 모닥불, 대형 화염을 같은 카메라에서 비교할 수 있다. [480×480 결과와 작업 시간](docs/results.md)과 [작업 기록](docs/work-log.md)을 함께 제공한다.
+
+## 실행
+
+Rust 1.95 이상과 wgpu가 사용할 수 있는 그래픽 어댑터가 필요하다. 아래 명령은 저장소의 `sfxlab` 폴더에서 실행한다.
+
+```powershell
+cargo run --release
+cargo run --release -- --list
+cargo run --release -- campfire
+cargo run --release -- --effect torch --yaw 75 --pitch 25 --zoom 1.2
+```
+
+쇼케이스는 ID나 제목으로 검색하며 한 페이지에 네 장면을 표시한다. 카드 번호는 현재 페이지의 단축키다. CLI에서는 고정 ID인 `candle`, `torch`, `campfire`, `inferno`를 사용한다.
+
+| 조작 | 동작 |
+|---|---|
+| 카드 클릭 또는 숫자 1–4 | 해당 이펙트 열기 |
+| ← / → | 메뉴에서 페이지 이동, 상세 화면에서 이전·다음 이펙트 |
+| 드래그 / 휠 | 상세 화면에서 카메라 회전 / 확대·축소 |
+| Space / R | 재생·정지 / 시간을 0초로 초기화 |
+| O / C | 자동 회전 전환 / 시작 카메라로 복귀 |
+| H / Esc | 상세 화면 UI 숨김·표시 / 메뉴 복귀 |
+| F5 | 목록과 셰이더를 디스크에서 다시 읽기 |
+
+불꽃을 멈추고 `O`를 누르면 시간은 그대로 유지되고 카메라만 회전한다.
+
+## 창 없이 렌더링
+
+한 번 빌드한 실행 파일을 여러 작업에서 재사용하면 Cargo 빌드 잠금을 기다릴 필요가 없다. 새 효과나 셰이더 수정은 즉시 반영된다.
+
+```powershell
+cargo build --release --locked
+$lab = '.\target\release\sfxlab.exe'
+& $lab --capture captures --jobs 4 --time 2
+& $lab --capture captures --yaw 90 --pitch 12 candle torch
+& $lab --capture captures --yaw 30 --pitch 76 campfire
+```
+
+각 실행은 `captures/run-…/`을 새로 만들고 480×480 PNG와 `report.md`를 저장한다. ID를 생략하면 전체 목록을 처리한다. 같은 ID를 여러 번 입력하면 한 번만 처리한다. 이미지 시간은 초 단위이며 기본값은 2초다. 수평 회전은 `--yaw`, 내려다보는 각도는 `--pitch`(0–80°), 확대율은 `--zoom`(0.5–2배)으로 지정한다.
+
+디스플레이 창이나 마우스 입력 없이 GPU에서 직접 렌더링한다. 기본 작업 스레드는 최대 4개다. 스레드별로 셰이더, 카메라 버퍼, 렌더 타깃과 픽셀 읽기 버퍼를 분리한다. 공용 노이즈 텍스처는 읽기 전용이며 GPU 명령 큐는 공유한다. 잘못된 메타데이터나 셰이더가 있으면 해당 ID의 오류를 `.txt`에 기록하고 나머지를 완료한 후 실패 코드로 종료한다.
+
+## 여러 이펙트 동시 작업
+
+1. 각 작업에 서로 다른 ID를 할당한다. ID는 영문 소문자나 숫자로 시작하며 이후에 `-`와 `_`도 쓸 수 있다.
+2. 각 작업에서 `& $lab --new blue-flame`처럼 폴더를 생성한다. 같은 ID를 동시에 요청해도 기존 폴더를 덮어쓰지 않는다.
+3. 해당 작업의 `effects/blue-flame/effect.toml`과 `effect.wgsl`만 수정한다. 공용 등록 파일은 없다. 제목, 크기, 설명은 TOML에 적는다. 정렬 순서는 XS, S, M, L, XL, 기타 크기이며 같은 크기끼리는 ID순이다.
+4. `& $lab --capture captures blue-flame`으로 자기 작업만 검사한다. 분리된 임시 목록은 `--root 경로`를 사용한다. 작업이 끝나면 전체 렌더링으로 합쳐 확인한다.
+
+셰이더는 `fn effect(ro: vec3f, rd: vec3f, time: f32) -> vec3f`를 정의한다. `ro`는 월드 공간 카메라 위치, `rd`는 정규화된 시선 방향이다. Y축이 위이고 바닥은 y=0이다. 기본 카메라는 (0, 0.30, 0)을 바라보며 수평 회전 0°에서 +Z 쪽, 90°에서 +X 쪽에 있다. 셰이더는 배경을 포함한 화면 RGB를 반환한다. [공용 WGSL](src/common.wgsl)에 3D 노이즈와 광선·상자 교차 함수가 있다. 각 이펙트는 개별 셰이더 모듈이므로 서로 같은 함수 이름을 사용할 수 있다.
+
+빌드 산출물과 일상 캡처는 Git에서 제외한다. 별도 경로로 캡처해도 새 실행 폴더 안에만 `.gitignore`를 생성한다. 문서에 쓸 PNG만 골라 `docs/images/`로 복사한다.
+
+## 검사
+
+```powershell
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo test --locked -- --include-ignored
+```
+
+마지막 명령은 GPU가 필요한 오프라인 렌더링과 쇼케이스 입력 테스트까지 포함한다.
