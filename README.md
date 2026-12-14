@@ -2,21 +2,27 @@
 
 **English** · [한국어](README.ko.md) · [日本語](README.ja.md)
 
-Rust Lab is a collection of Rust experiments in 3D effects and animation. [SFX Lab](sfxlab/README.md) pairs a live showcase with an offline GPU renderer built for parallel work.
+Rust Lab is a collection of Rust experiments in 3D effects and animation.
+
+## SFX Lab
+
+[SFX Lab](sfxlab/README.md) pairs a live showcase with an offline GPU renderer built for parallel work.
 
 ![The first 20 developer picks in the 5×4 filming grid, from Candle to Clover Cure](sfxlab/docs/images/showcase.webp)
 
-## One hour in Persistence mode
+### One hour in Persistent mode
 
 In one hour of active work, 16 agents worked in parallel. The team added **713 effects** to SFX Lab, including 709 fantasy RPG effects and four variations on the original fire scenes. That brought the catalog to **717 effects**. One of the agents worked exclusively on [Spellstage](spellstage/), an eight-second animated duel between two wooden figures.
 
-## How parallel rendering works
+[Reproduce the parallel workflow](sfxlab/README.md#reproduce-the-parallel-workflow) · [Codex setup](sfxlab/docs/codex-setup.md)
+
+### How parallel rendering works
 
 The bottleneck was checking each change. With the offline renderer, each agent can edit a separate effect folder and render just that ID without waiting for a shared window or a fresh build. A single run can check multiple times and camera angles, and each run writes to its own directory.
 
 On one local test, rendering the same 16 images took **2.53 seconds across four launches** and **0.58 seconds in one batch**. All 16 PNGs matched byte for byte.
 
-## Open the showcase
+### Open the showcase
 
 ```sh
 cargo run --release --manifest-path sfxlab/Cargo.toml -- --film

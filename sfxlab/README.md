@@ -8,7 +8,7 @@
 
 ## Parallel work starts with offline rendering
 
-During one hour of active work in Persistence mode, the team added **713 effects** to the four original fire scenes. Each contributor could change a shader, check several views and inspect the results without taking over the showcase window.
+During one hour of active work in Persistent mode, the team added **713 effects** to the four original fire scenes. Each contributor could change a shader, check several views and inspect the results without taking over the showcase window.
 
 Build once and run the executable directly to avoid waiting on Cargo's build lock. Each effect lives in its own directory. The renderer discovers edits on the next run and gives every run a separate output folder.
 
@@ -24,6 +24,39 @@ $lab = '.\target\release\sfxlab.exe'
 Four effects × two times × two angles produce 16 PNGs. In a local comparison, four launches took 2.53 s and this batch took 0.58 s. The PNGs matched byte for byte.
 
 [Original fire study](docs/results.md) · [Development log](docs/work-log.md)
+
+## Reproduce the parallel workflow
+
+[Set the subagent limit and enable Persistent mode](docs/codex-setup.md). The original run used 16 subagents. Fifteen worked on effects and one on Spellstage. The 713 additions were the result of that run. Throughput depends on the GPU, task complexity and available usage.
+
+### Start with two effects
+
+Build once as shown above. From `sfxlab`, use a fresh folder under `captures/` so the existing catalog stays untouched. Give the coordinator this sample prompt.
+
+> Use two subagents in parallel. Assign one a blue spiral of sparks named `blue-spiral` and the other a rising ring of frost named `frost-ring`. Report the assignments before editing.
+>
+> Work from `sfxlab`. Use the built executable and the commands below with your own ID. Each worker owns only its new folder under `captures/trial/effects/`. Edit its TOML and WGSL. Leave shared files alone. If an ID exists, stop and report the collision.
+>
+> Render each effect offline at two times and two angles. Inspect all four PNGs for clipping, motion and depth. Fix issues and repeat. Stop after both pass or ten minutes, whichever comes first. Return the IDs, report paths and remaining issues. Do not commit.
+
+```powershell
+$lab = '.\target\release\sfxlab.exe'
+$id = 'blue-spiral'
+& $lab --root captures/trial/effects --new $id
+& $lab --root captures/trial/effects --capture captures/trial/renders --jobs 1 --times '1,2' --yaws '0,90' --save-source $id
+```
+
+Each worker runs the example once with its assigned ID. After editing the starter files, repeat only the capture command. A successful run writes four PNGs per effect and a report under `captures/trial/renders/run-…/`.
+
+### Scale up to an hour
+
+> Use up to 16 subagents for 60 minutes of active work. Assign 15 distinct effect themes with unique ID prefixes. Reserve one worker for a separate Spellstage sequence. Keep the same folder boundaries and visual checks. Review each batch before starting the next. Stop creating effects after 55 minutes. Use the remaining time to verify the combined catalog and report unique additions, failures and elapsed time.
+
+Run the final check after the workers finish. `--jobs 4` controls workers inside one renderer process. Multiple processes still compete for GPU time. If the GPU is saturated, let the coordinator batch captures while the agents continue editing.
+
+```powershell
+.\target\release\sfxlab.exe --root captures/trial/effects --capture captures/trial/renders --jobs 4 --times '1,2' --yaws '0,90'
+```
 
 ## Run the showcase
 

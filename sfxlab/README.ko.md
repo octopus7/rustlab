@@ -25,6 +25,39 @@ $lab = '.\target\release\sfxlab.exe'
 
 [불꽃 4종 비교](docs/results.md) · [작업 기록](docs/work-log.md)
 
+## 병렬 제작 재현하기
+
+[하위 에이전트 수 설정과 퍼시스턴스 모드 켜기](docs/codex-setup.ko.md)를 먼저 확인한다. 실제 작업에서는 하위 에이전트 16개 중 15개가 이펙트를, 1개가 Spellstage를 담당했다. 한 시간에 713종을 추가한 것은 이 작업의 실적이다. GPU 성능, 난이도, 사용량 여유에 따라 결과가 달라진다.
+
+### 두 종으로 먼저 시험하기
+
+위 예제처럼 한 번만 빌드한다. 기존 목록을 건드리지 않도록 `sfxlab`에서 `captures/` 아래의 새 폴더를 사용한다. 아래는 주 에이전트에 전달할 지시문 예시다.
+
+> 하위 에이전트 2개를 병렬로 실행해. 한 명은 푸른 불티가 나선으로 도는 `blue-spiral`, 다른 한 명은 서리 고리가 솟아오르는 `frost-ring`을 맡아. 수정 전에 실제 배정 결과를 알려줘.
+>
+> 작업 위치는 `sfxlab`이야. 아래 명령에서 각자 맡은 ID로 바꿔 이미 빌드한 실행 파일을 사용해. 각자 `captures/trial/effects/` 아래 자기 폴더의 TOML과 WGSL만 수정하고 공용 파일은 유지해. ID가 이미 있으면 그 작업을 멈추고 알려줘.
+>
+> 시점 2개와 각도 2개를 조합해 각 이펙트를 오프라인으로 렌더링해. PNG 4장을 직접 비교해서 화면 잘림, 시간에 따른 움직임, 각도에 따른 입체감을 확인해. 문제가 있으면 고쳐서 다시 렌더링해. 두 종 모두 통과하거나 10분이 지나면 종료하고 ID, 보고서 경로, 남은 문제를 정리해. 커밋은 하지 마.
+
+```powershell
+$lab = '.\target\release\sfxlab.exe'
+$id = 'blue-spiral'
+& $lab --root captures/trial/effects --new $id
+& $lab --root captures/trial/effects --capture captures/trial/renders --jobs 1 --times '1,2' --yaws '0,90' --save-source $id
+```
+
+각자 담당 ID로 예제를 한 번 실행한다. 초기 파일을 수정한 뒤에는 캡처 명령만 반복한다. 성공하면 실행별로 `captures/trial/renders/run-…/` 아래에 이펙트당 PNG 4장과 보고서가 생긴다.
+
+### 한 시간으로 확장하는 지시문 예시
+
+> 실작업 시간 60분 동안 하위 에이전트를 최대 16개 사용해. 15개에는 서로 다른 이펙트 테마와 고유한 ID 접두어를 배정하고, 1개에는 별도 Spellstage 시퀀스를 맡겨. 앞의 폴더 분리와 시각 검증 기준을 유지해. 한 묶음을 검토한 뒤 다음 묶음으로 넘어가. 55분부터 신규 제작을 멈추고 남은 시간에 전체 결과를 검증해. 중복을 뺀 추가 수량, 실패 목록, 경과 시간을 보고해.
+
+작업자들이 마친 뒤 아래 명령으로 새 목록 전체를 검사한다. `--jobs 4`는 렌더러 프로세스 하나의 작업자 수다. 여러 프로세스가 GPU를 공유하므로 GPU가 포화되면 주 에이전트가 캡처를 한 번에 처리하고 나머지는 제작을 이어간다.
+
+```powershell
+.\target\release\sfxlab.exe --root captures/trial/effects --capture captures/trial/renders --jobs 4 --times '1,2' --yaws '0,90'
+```
+
 ## 실행
 
 Rust 1.95 이상과 wgpu가 사용할 수 있는 그래픽 어댑터가 필요하다. 아래 명령은 저장소의 `sfxlab` 폴더에서 실행한다.
