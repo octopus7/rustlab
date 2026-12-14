@@ -1,3 +1,4 @@
+pub mod film;
 use crate::{
     catalog::{self, Effect},
     render, ui,
@@ -7,11 +8,38 @@ use eframe::{
     egui_wgpu::RenderState,
     wgpu,
 };
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    fs, io,
+    path::{Path, PathBuf},
+};
 
-const PER_PAGE: usize = 4;
+// Independent markers avoid overwriting other windows' selections.
+const FAVORITES: &str = ".sfxlab-favorites";
+
+fn read_favorites(root: &Path) -> io::Result<HashSet<String>> {
+    let mut ids = HashSet::new();
+    let entries = match fs::read_dir(root.join(FAVORITES)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(ids),
+        other => other?,
+    };
+    for entry in entries {
+        let entry = entry?;
+        if let Some(id) = entry.file_name().to_str().filter(|s| catalog::valid_id(s))
+            && entry.file_type()?.is_file()
+        {
+            ids.insert(id.to_owned());
+        }
+    }
+    Ok(ids)
+}
 
 struct Browser {
+    film: bool,
+    side: usize,
+    favorites: HashSet<String>,
+    filters: ui::Filters,
+    recommended: HashSet<&'static str>,
     matches: Vec<usize>,
     cursor: usize,
     detail: bool,
@@ -20,10 +48,47 @@ struct Browser {
 impl Browser {
     fn new(len: usize, selected: Option<usize>) -> Self {
         Self {
+            film: false,
+            side: 2,
+            favorites: HashSet::new(),
+            filters: ui::Filters::default(),
+            recommended: include_str!("recommended.txt").lines().collect(),
             matches: (0..len).collect(),
             cursor: selected.unwrap_or(0),
             detail: selected.is_some(),
         }
+    }
+
+    fn load_favorites(&mut self, root: &Path) -> Option<String> {
+        match read_favorites(root) {
+            Ok(ids) => {
+                self.favorites = ids;
+                None
+            }
+            Err(e) => Some(format!("Could not load favorites. {e}")),
+        }
+    }
+
+    fn toggle_favorite(&mut self, root: &Path, id: &str) -> io::Result<()> {
+        debug_assert!(catalog::valid_id(id));
+        let dir = root.join(FAVORITES);
+        let path = dir.join(id);
+        if self.favorites.contains(id) {
+            match fs::remove_file(path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+            self.favorites.remove(id);
+        } else {
+            fs::create_dir_all(dir)?;
+            fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(path)?;
+            self.favorites.insert(id.to_owned());
+        }
+        Ok(())
     }
 
     fn filter(&mut self, effects: &[Effect], query: &str, keep_id: Option<&str>) {
@@ -34,6 +99,11 @@ impl Browser {
             .iter()
             .enumerate()
             .filter_map(|(i, e)| {
+                if (self.filters.favorites && !self.favorites.contains(&e.id))
+                    || (self.filters.recommended && !self.recommended.contains(e.id.as_str()))
+                {
+                    return None;
+                }
                 if query.is_empty() || e.id == query {
                     return Some((0, i));
                 }
@@ -72,7 +142,13 @@ impl Browser {
     }
 
     fn stride(&self) -> usize {
-        if self.detail { 1 } else { PER_PAGE }
+        if self.film {
+            film::PAGE
+        } else if self.detail {
+            1
+        } else {
+            self.side * self.side
+        }
     }
 
     fn visible(&self) -> &[usize] {
@@ -91,7 +167,7 @@ impl Browser {
 
     fn open(&mut self, slot: usize) {
         if slot < self.visible().len() {
-            self.cursor = self.cursor / PER_PAGE * PER_PAGE + slot;
+            self.cursor = self.cursor / self.stride() * self.stride() + slot;
             self.detail = true;
         }
     }
@@ -157,20 +233,22 @@ impl Lab {
         selected: Option<usize>,
         camera: render::Camera,
     ) -> Self {
+        let mut view = Browser::new(effects.len(), selected);
+        let error = view.load_favorites(&root);
         Self {
             noise: render::Noise::new(&gpu.device, &gpu.queue),
             camera,
             home: camera,
             orbit: false,
             root,
-            view: Browser::new(effects.len(), selected),
+            view,
             effects,
             previews: HashMap::new(),
             search: String::new(),
             time: 0.0,
             paused: false,
             clean: false,
-            error: None,
+            error,
         }
     }
     fn release_hidden(&mut self, gpu: &RenderState, all: bool) {
@@ -192,9 +270,9 @@ impl Lab {
                     .visible()
                     .first()
                     .map(|&i| self.effects[i].id.as_str());
+                self.error = self.view.load_favorites(&self.root);
                 self.view.filter(&effects, &self.search, keep);
                 self.effects = effects;
-                self.error = None;
             }
             Err(e) => self.error = Some(format!("{e:#}")),
         }
@@ -208,10 +286,32 @@ impl Lab {
         let header = if self.clean {
             ui::Header::default()
         } else {
-            ui::header(ui, rect, effect, &mut self.search, self.view.matches.len())
+            ui::header(
+                ui,
+                rect,
+                effect,
+                &mut self.search,
+                self.view.matches.len(),
+                self.view.side,
+                self.view.filters,
+            )
         };
         let pressed = |key| ui.input(|i| i.key_pressed(key));
-        if header.changed {
+        if header.cycle {
+            self.view.side = if self.view.side == 4 {
+                2
+            } else {
+                self.view.side + 1
+            };
+            ui.ctx().request_repaint();
+        }
+        if header.favorites {
+            self.view.filters.favorites ^= true;
+        }
+        if header.recommended {
+            self.view.filters.recommended ^= true;
+        }
+        if header.changed || header.favorites || header.recommended {
             self.view.filter(&self.effects, &self.search, None);
             ui.ctx().request_repaint();
         }
@@ -292,7 +392,11 @@ impl Lab {
         ui.painter().rect_filled(rect, 0, ui::BACKGROUND);
         let dt = ui.input(|i| i.stable_dt.min(0.1));
         let previous = (self.view.detail, self.view.cursor, self.clean, self.paused);
-        self.controls(ui, gpu, rect);
+        if self.view.film {
+            self.film_controls(ui);
+        } else {
+            self.controls(ui, gpu, rect);
+        }
         if !self.paused {
             self.time += dt;
         }
@@ -301,7 +405,7 @@ impl Lab {
             ui.ctx().request_repaint();
         }
         if self.view.detail {
-            let area = ui::tile(rect, 0, true, self.clean);
+            let area = ui::tile(rect, 0, 1, self.clean);
             let drag = ui
                 .interact(area, ui.id().with("orbit"), egui::Sense::drag())
                 .on_hover_cursor(egui::CursorIcon::Grab);
@@ -323,10 +427,19 @@ impl Lab {
         }
         self.release_hidden(gpu, false);
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        let mut open = None;
+        let mut action = None;
         for (slot, &i) in self.view.visible().iter().enumerate() {
             let effect = &self.effects[i];
-            let tile = ui::tile(rect, slot, self.view.detail, self.clean);
+            let tile = if self.view.film {
+                film::tile(rect, slot, self.view.visible().len())
+            } else {
+                ui::tile(
+                    rect,
+                    slot,
+                    if self.view.detail { 1 } else { self.view.side },
+                    self.clean,
+                )
+            };
             let size = tile.size() * ui.ctx().pixels_per_point();
             let px = [
                 size.x.round().max(1.0) as u32,
@@ -354,17 +467,58 @@ impl Lab {
                 }
                 Err(e) => ui::message(ui, tile, "Shader error   /   F5 to retry", e),
             }
-            if !self.view.detail && ui::card(ui, tile, effect, slot) {
-                open = Some(slot);
+            if self.view.film {
+                ui::film_card(
+                    ui,
+                    tile,
+                    effect,
+                    self.view.recommended.contains(effect.id.as_str()),
+                );
+            } else if !self.view.detail
+                && let Some(clicked) = ui::card(
+                    ui,
+                    tile,
+                    effect,
+                    slot,
+                    self.view.favorites.contains(&effect.id),
+                    self.view.recommended.contains(effect.id.as_str()),
+                )
+            {
+                action = Some((clicked, slot, i));
             }
         }
         gpu.queue.submit([encoder.finish()]);
-        if let Some(slot) = open {
-            self.view.open(slot);
+        if let Some((clicked, slot, i)) = action {
+            match clicked {
+                ui::CardAction::Open => self.view.open(slot),
+                ui::CardAction::Favorite => {
+                    match self.view.toggle_favorite(&self.root, &self.effects[i].id) {
+                        Ok(()) => {
+                            self.error = None;
+                            if self.view.filters.favorites {
+                                let cursor = self.view.cursor;
+                                self.view.filter(&self.effects, &self.search, None);
+                                self.view.cursor =
+                                    cursor.min(self.view.matches.len().saturating_sub(1));
+                            }
+                        }
+                        Err(e) => self.error = Some(format!("Could not update favorites. {e}")),
+                    }
+                }
+            }
             ui.ctx().request_repaint();
         }
         if let Some(err) = &self.error {
-            ui::message(ui, rect, "Reload failed", err);
+            ui::message(ui, rect, "Showcase error   /   F5 to retry", err);
+        } else if self.view.visible().is_empty()
+            && (self.view.filters.favorites || self.view.filters.recommended)
+        {
+            ui::message(
+                ui,
+                rect,
+                "No matching effects",
+                "Clear your search or turn off the active filters.",
+            );
         } else if self.view.visible().is_empty() {
             ui::message(
                 ui,
@@ -381,9 +535,11 @@ pub fn run(
     effects: Vec<Effect>,
     selected: Option<usize>,
     camera: render::Camera,
+    film: bool,
 ) -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_fullscreen(film)
             .with_inner_size([1160.0, 800.0])
             .with_min_inner_size([720.0, 510.0]),
         ..Default::default()
@@ -394,7 +550,11 @@ pub fn run(
         Box::new(move |ctx| {
             ui::style(&ctx.egui_ctx);
             let gpu = ctx.wgpu_render_state.as_ref().expect("wgpu renderer");
-            Ok(Box::new(Lab::new(gpu, root, effects, selected, camera)))
+            let mut lab = Lab::new(gpu, root, effects, selected, camera);
+            if film {
+                lab.start_film();
+            }
+            Ok(Box::new(lab))
         }),
     )
     .map_err(|e| anyhow::anyhow!("{e}"))
@@ -474,6 +634,133 @@ mod tests {
         tick(&mut lab, Key::Space);
         assert!(!lab.paused);
         assert!(lab.time > time);
+    }
+
+    #[test]
+    fn larger_grids_keep_the_selected_card_and_wrap_the_last_page() {
+        let mut view = Browser::new(717, None);
+        for side in [2, 3, 4] {
+            view.side = side;
+            view.cursor = 0;
+            view.step(-1);
+            assert_eq!(view.visible().last(), Some(&716));
+            view.open(view.visible().len() - 1);
+            assert_eq!(view.visible(), &[716]);
+            view.detail = false;
+            view.step(1);
+            assert_eq!(view.visible().len(), side * side);
+            assert_eq!(view.visible()[0], 0);
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a graphics adapter, no window"]
+    fn grid_and_heart_clicks_are_independent_and_persist_offline() {
+        let gpu = pollster::block_on(RenderState::create(
+            &Default::default(),
+            &wgpu::Instance::default(),
+            None,
+            Default::default(),
+        ))
+        .unwrap();
+        let root = std::env::temp_dir().join(format!("sfxlab-hearts-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let camera = render::Camera {
+            yaw: 0.,
+            pitch: 12.,
+            zoom: 1.,
+        };
+        let mut lab = Lab::new(&gpu, root.clone(), fire_scenes(), None, camera);
+        let ctx = egui::Context::default();
+        ui::style(&ctx);
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1160., 800.));
+        let click = |app: &mut Lab, pos| {
+            for pressed in [None, Some(true), Some(false), None] {
+                let mut events = vec![egui::Event::PointerMoved(pos)];
+                if let Some(pressed) = pressed {
+                    events.push(egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    });
+                }
+                let input = egui::RawInput {
+                    screen_rect: Some(rect),
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| app.paint(ui, &gpu));
+                output.textures_delta.clear();
+            }
+        };
+        let grid = egui::pos2(669., 40.);
+        let filter = egui::pos2(757., 40.);
+        for side in [3, 4, 2] {
+            click(&mut lab, grid);
+            assert_eq!(lab.view.side, side);
+            let tile = ui::tile(rect, 0, side, false);
+            let heart = tile.right_top() + egui::vec2(-25., 25.);
+            click(&mut lab, heart);
+            assert!(!lab.view.detail);
+            assert!(read_favorites(&root).unwrap().contains("candle"));
+            lab.view = Browser::new(4, None);
+            lab.view.side = side;
+            assert!(lab.view.load_favorites(&root).is_none());
+            click(&mut lab, filter);
+            assert_eq!(lab.view.visible(), &[0]);
+            lab.view.filter(&lab.effects, "#s", None);
+            assert!(lab.view.visible().is_empty());
+            lab.view.filter(&lab.effects, "", None);
+            click(&mut lab, heart);
+            assert!(lab.view.visible().is_empty());
+            assert!(read_favorites(&root).unwrap().is_empty());
+            click(&mut lab, filter);
+            assert_eq!(lab.view.visible().len(), 4);
+        }
+        lab.effects.extend(
+            [
+                "absolution",
+                "abyssal-grasp",
+                "acorn-burst",
+                "aether-pump",
+                "agate-shell",
+                "airburst",
+                "aurora",
+                "avalanche",
+                "bamboo-ward",
+                "bell-tortoise",
+                "comet-barrage",
+                "zephyr-carpet",
+            ]
+            .map(|id| Effect::load(Path::new("effects"), id)),
+        );
+        lab.view = Browser::new(lab.effects.len(), None);
+        click(&mut lab, grid);
+        assert_eq!(lab.previews.len(), 9);
+        click(&mut lab, grid);
+        assert_eq!(lab.previews.len(), 16);
+        assert!(lab.previews.values().all(Result::is_ok));
+        click(&mut lab, ui::tile(rect, 15, 4, false).center());
+        assert!(lab.view.detail);
+        assert_eq!(lab.view.visible(), &[15]);
+        lab.view.detail = false;
+        let star = egui::pos2(713., 40.);
+        click(&mut lab, star);
+        assert!(lab.view.filters.recommended);
+        assert!(!lab.view.visible().is_empty());
+        assert!(
+            lab.view
+                .visible()
+                .iter()
+                .all(|&i| lab.view.recommended.contains(lab.effects[i].id.as_str()))
+        );
+        click(&mut lab, filter);
+        assert!(lab.view.visible().is_empty());
+        click(&mut lab, star);
+        assert!(lab.view.filters.favorites && !lab.view.filters.recommended);
+        fs::remove_dir(root.join(FAVORITES)).unwrap();
+        fs::remove_dir(root).unwrap();
     }
 
     #[test]

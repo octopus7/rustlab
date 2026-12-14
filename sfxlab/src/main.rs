@@ -29,6 +29,12 @@ struct Args {
     /// Reserve a new folder and populate it with a starter effect.
     #[arg(long, value_name = "ID", conflicts_with_all = ["ids", "effect", "capture"])]
     new: Option<String>,
+    /// Full-screen 5 x 4 cards. S toggles developer picks.
+    #[arg(long, conflicts_with_all=["ids","effect","capture","new","list","video"])]
+    film: bool,
+    /// Encode the 1080p developer picks and full catalog reel with FFmpeg.
+    #[arg(long, value_name="FILE.mp4", conflicts_with_all=["ids","effect","capture","new","list"])]
+    video: Option<PathBuf>,
     /// Save 480x480 PNGs and a Markdown report in a new run directory.
     #[arg(long, value_name = "DIR")]
     capture: Option<PathBuf>,
@@ -88,5 +94,11 @@ fn main() -> Result<()> {
                 .ok_or_else(|| anyhow::anyhow!("unknown effect '{id}', see --list"))
         })
         .transpose()?;
-    showcase::run(args.root, effects, selected, args.camera)
+    if args.film || args.video.is_some() {
+        ensure!(!effects.is_empty(), "no effects to film");
+    }
+    if let Some(path) = args.video {
+        return showcase::film::encode(args.root, effects, args.camera, &path);
+    }
+    showcase::run(args.root, effects, selected, args.camera, args.film)
 }

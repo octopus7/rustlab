@@ -63,7 +63,104 @@ fn button(ui: &Ui, center: Pos2, width: f32, label: &str) -> bool {
     response.clicked()
 }
 
-fn brand(p: &Painter, origin: Pos2) {
+const RED: Color32 = Color32::from_rgb(255, 65, 85);
+
+fn icon_button(ui: &Ui, center: Pos2, id: egui::Id, label: &str, active: bool) -> egui::Response {
+    let rect = Rect::from_center_size(center, vec2(34., 34.));
+    let response = ui
+        .interact(rect, id, Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label);
+    let fill = if response.hovered() {
+        LINE
+    } else if active {
+        Color32::from_rgb(62, 27, 36)
+    } else {
+        PANEL
+    };
+    ui.painter().rect_filled(rect, 8, fill);
+    response
+}
+
+fn heart(p: &Painter, center: Pos2, filled: bool, hovered: bool) {
+    let color = if filled || hovered { RED } else { INK };
+    let points: Vec<_> = (0..48)
+        .map(|i| {
+            let t = i as f32 * std::f32::consts::TAU / 48.;
+            let y = 13. * t.cos() - 5. * (2. * t).cos() - 2. * (3. * t).cos() - (4. * t).cos();
+            center + vec2(16. * t.sin().powi(3), -y - 2.) * 0.55
+        })
+        .collect();
+    if filled {
+        // Triangle fan keeps the notch between the two lobes.
+        let mut mesh = egui::Mesh::default();
+        mesh.colored_vertex(center, color);
+        for (i, &point) in points.iter().enumerate() {
+            mesh.colored_vertex(point, color);
+            mesh.add_triangle(0, i as u32 + 1, ((i + 1) % points.len()) as u32 + 1);
+        }
+        p.add(mesh);
+    }
+    p.add(Shape::closed_line(points, (1.6, color)));
+}
+
+// Round both the tips and the valleys with quadratic arcs.
+fn star(p: &Painter, center: Pos2, filled: bool, hovered: bool) {
+    let corners: [_; 10] = std::array::from_fn(|i| {
+        let angle = i as f32 * std::f32::consts::PI / 5.;
+        let radius = if i % 2 == 0 { 13. } else { 6.7 };
+        vec2(angle.sin(), -angle.cos()) * radius
+    });
+    let mut points = Vec::with_capacity(60);
+    for (i, &corner) in corners.iter().enumerate() {
+        let cut = if i % 2 == 0 { 0.39 } else { 0.20 };
+        let a = (corners[(i + 9) % 10] - corner) * cut;
+        let b = (corners[(i + 1) % 10] - corner) * cut;
+        for step in 0..=5 {
+            let t = step as f32 / 5.;
+            points.push(center + corner + a * (1. - t).powi(2) + b * t * t);
+        }
+    }
+    let gold = Color32::from_rgb(255, 205, 42);
+    if !filled {
+        p.add(Shape::closed_line(
+            points,
+            (1.7, if hovered { gold } else { INK }),
+        ));
+        return;
+    }
+    let mut mesh = egui::Mesh::default();
+    let light = center - vec2(1.6, 2.5);
+    mesh.colored_vertex(light, Color32::from_rgb(255, 249, 145));
+    let n = points.len() as u32;
+    for (ring, scale) in [0.74, 1.0].into_iter().enumerate() {
+        for (i, &pt) in points.iter().enumerate() {
+            let shade = ((pt.y - center.y + 0.35 * (pt.x - center.x) + 11.) / 22.).clamp(0., 1.);
+            let color = if ring == 0 {
+                Color32::from_rgb(255, (247. - 66. * shade) as u8, (92. - 90. * shade) as u8)
+            } else {
+                Color32::from_rgb((255. - 45. * shade) as u8, (228. - 116. * shade) as u8, 12)
+            };
+            mesh.colored_vertex(light + (pt - light) * scale, color);
+            let a = i as u32 + 1;
+            let b = (i as u32 + 1) % n + 1;
+            if ring == 0 {
+                mesh.add_triangle(0, a, b);
+            } else {
+                mesh.add_triangle(a, a + n, b + n);
+                mesh.add_triangle(a, b + n, b);
+            }
+        }
+    }
+    p.add(mesh);
+    p.add(Shape::closed_line(points, (0.9, gold)));
+    p.line_segment(
+        [center + vec2(-2.4, -4.6), center + vec2(-0.6, -7.5)],
+        (1.5, Color32::from_rgb(255, 255, 218)),
+    );
+}
+
+fn brand(p: &Painter, origin: Pos2, compact: bool) {
     for (i, color) in [
         Color32::from_rgb(241, 74, 29),
         ACCENT,
@@ -88,6 +185,9 @@ fn brand(p: &Painter, origin: Pos2) {
         display(22.0),
         INK,
     );
+    if compact {
+        return;
+    }
     p.line_segment(
         [origin + vec2(145.0, -11.0), origin + vec2(145.0, 11.0)],
         (1.0, LINE),
@@ -101,12 +201,21 @@ fn brand(p: &Painter, origin: Pos2) {
     );
 }
 
+#[derive(Default, Clone, Copy)]
+pub struct Filters {
+    pub favorites: bool,
+    pub recommended: bool,
+}
+
 #[derive(Default)]
 pub struct Header {
     pub editing: bool,
     pub changed: bool,
     pub reload: bool,
     pub back: bool,
+    pub cycle: bool,
+    pub recommended: bool,
+    pub favorites: bool,
 }
 
 pub fn header(
@@ -115,6 +224,8 @@ pub fn header(
     detail: Option<&Effect>,
     query: &mut String,
     matches: usize,
+    side: usize,
+    filters: Filters,
 ) -> Header {
     let mut result = Header::default();
     let left = rect.left_top() + vec2(MARGIN, 40.0);
@@ -151,11 +262,60 @@ pub fn header(
             }
         }
     } else {
-        brand(ui.painter(), left);
+        brand(ui.painter(), left, rect.width() < 840.);
         let search = Rect::from_center_size(right - vec2(232.0, 0.0), vec2(232.0, 34.0));
-        if rect.width() >= 840.0 {
+        let filter = search.left_center() - vec2(29., 0.);
+        let toggle = icon_button(
+            ui,
+            filter,
+            ui.id().with("favorites-only"),
+            if filters.favorites {
+                "Turn off favorites filter"
+            } else {
+                "Show favorites only"
+            },
+            filters.favorites,
+        );
+        heart(ui.painter(), filter, filters.favorites, toggle.hovered());
+        result.favorites = toggle.clicked();
+        let picks = filter - vec2(44., 0.);
+        let pick = icon_button(
+            ui,
+            picks,
+            ui.id().with("recommended-only"),
+            if filters.recommended {
+                "Turn off developer picks filter"
+            } else {
+                "Show developer picks only"
+            },
+            false,
+        );
+        star(ui.painter(), picks, filters.recommended, pick.hovered());
+        result.recommended = pick.clicked();
+        let grid = picks - vec2(44., 0.);
+        let next = if side == 4 { 2 } else { side + 1 };
+        result.cycle = icon_button(
+            ui,
+            grid,
+            ui.id().with("grid-size"),
+            &format!("Switch to {next} × {next}"),
+            false,
+        )
+        .clicked();
+        let cell = 20. / side as f32;
+        for row in 0..side {
+            for col in 0..side {
+                let offset = vec2(col as f32 + 0.5, row as f32 + 0.5) * cell - vec2(10., 10.);
+                ui.painter().rect_filled(
+                    Rect::from_center_size(grid + offset, vec2(cell - 1.6, cell - 1.6)),
+                    1,
+                    INK,
+                );
+            }
+        }
+        if rect.width() >= 960.0 {
             ui.painter().text(
-                search.left_center() - vec2(18.0, 0.0),
+                grid - vec2(34.0, 0.0),
                 Align2::RIGHT_CENTER,
                 format!(
                     "{matches} {}",
@@ -185,26 +345,57 @@ pub fn header(
     result
 }
 
-pub fn tile(rect: Rect, slot: usize, detail: bool, clean: bool) -> Rect {
+pub fn tile(rect: Rect, slot: usize, side: usize, clean: bool) -> Rect {
     if clean {
         return rect;
     }
     let body = Rect::from_min_max(rect.min + vec2(MARGIN, 80.0), rect.max - vec2(MARGIN, 70.0));
-    if detail {
-        return body;
-    }
-    let gap = vec2(16.0, 16.0);
-    let size = (body.size() - gap) * 0.5;
-    let cell = vec2((slot % 2) as f32, (slot / 2) as f32);
+    let n = side as f32;
+    let gap = vec2(32., 32.) / n;
+    let size = (body.size() - gap * (n - 1.)) / n;
+    let cell = vec2((slot % side) as f32, (slot / side) as f32);
     Rect::from_min_size(body.min + (size + gap) * cell, size)
 }
 
-pub fn card(ui: &Ui, rect: Rect, effect: &Effect, slot: usize) -> bool {
+pub fn film_card(ui: &Ui, rect: Rect, effect: &Effect, recommended: bool) {
+    let p = ui.painter_at(rect);
+    p.rect_stroke(rect, 12, (1., LINE), StrokeKind::Inside);
+    let title = effect.meta.as_ref().map_or(&effect.id, |m| &m.title);
+    let size = (rect.width() / 21.).clamp(11., 20.);
+    let mut job = egui::text::LayoutJob::simple_singleline(title.clone(), display(size), INK);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 26.);
+    let label = p.layout_job(job);
+    let pos = rect.left_bottom() + vec2(13., -label.size().y - 10.);
+    p.galley_with_override_text_color(pos + vec2(1., 1.), label.clone(), Color32::BLACK);
+    p.galley(pos, label, INK);
+    if recommended {
+        let badge = rect.right_top() + vec2(-22., 22.);
+        p.circle_filled(badge, 14., Color32::from_black_alpha(135));
+        star(&p, badge, true, false);
+    }
+}
+
+pub enum CardAction {
+    Open,
+    Favorite,
+}
+
+pub fn card(
+    ui: &Ui,
+    rect: Rect,
+    effect: &Effect,
+    slot: usize,
+    favorite: bool,
+    recommended: bool,
+) -> Option<CardAction> {
     let response = ui
         .interact(rect, ui.id().with(&effect.id), Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_ui(|ui| {
             ui.monospace(&effect.id);
+            if recommended {
+                ui.colored_label(Color32::from_rgb(255, 205, 42), "Developer pick");
+            }
             if let Ok(meta) = &effect.meta {
                 ui.label(&meta.description);
             }
@@ -217,7 +408,28 @@ pub fn card(ui: &Ui, rect: Rect, effect: &Effect, slot: usize) -> bool {
         if active { (1.5, ACCENT) } else { (1.0, LINE) },
         StrokeKind::Inside,
     );
-    let corner = rect.left_top() + vec2(22.0, 24.0);
+    let compact = rect.width() < 360. || rect.height() < 170.;
+    let inset = if compact { 12. } else { 22. };
+    let top = if compact { 22. } else { 28. };
+    let center = rect.right_top() + vec2(-top, top);
+    let toggle = icon_button(
+        ui,
+        center,
+        ui.id().with(("favorite", &effect.id)),
+        if favorite {
+            "Remove from favorites"
+        } else {
+            "Add to favorites"
+        },
+        false,
+    );
+    heart(&p, center, favorite, toggle.hovered());
+    if recommended {
+        let badge = center - vec2(34., 0.);
+        p.circle_filled(badge, 14., Color32::from_black_alpha(135));
+        star(&p, badge, true, false);
+    }
+    let corner = rect.left_top() + vec2(inset, top);
     p.text(
         corner,
         Align2::LEFT_CENTER,
@@ -239,22 +451,35 @@ pub fn card(ui: &Ui, rect: Rect, effect: &Effect, slot: usize) -> bool {
         FontId::monospace(14.0),
         MUTED,
     );
-    let arrow = rect.right_bottom() - vec2(36.0, 36.0);
-    let color = if active { ACCENT } else { MUTED };
-    p.circle_stroke(arrow, 16.0, (1.0, if active { ACCENT } else { LINE }));
-    let head = arrow + vec2(5.0, -5.0);
-    p.line_segment([arrow + vec2(-5.0, 5.0), head], (1.6, color));
-    p.line_segment([head, head - vec2(9.0, 0.0)], (1.6, color));
-    p.line_segment([head, head + vec2(0.0, 9.0)], (1.6, color));
-    let title_area = Rect::from_min_max(rect.min, rect.max - vec2(60.0, 0.0));
-    p.with_clip_rect(title_area).text(
-        rect.left_bottom() + vec2(21.0, -34.0),
-        Align2::LEFT_CENTER,
-        title,
-        display(24.0),
-        INK,
-    );
-    response.clicked()
+    let show_arrow = rect.width() >= 235. && rect.height() >= 115.;
+    let bottom = if compact { 22. } else { 34. };
+    if show_arrow {
+        let arrow = rect.right_bottom() - vec2(bottom, bottom);
+        let color = if active { ACCENT } else { MUTED };
+        p.circle_stroke(arrow, 16.0, (1.0, if active { ACCENT } else { LINE }));
+        let head = arrow + vec2(5.0, -5.0);
+        p.line_segment([arrow + vec2(-5.0, 5.0), head], (1.6, color));
+        p.line_segment([head, head - vec2(9.0, 0.0)], (1.6, color));
+        p.line_segment([head, head + vec2(0.0, 9.0)], (1.6, color));
+    }
+    let width = rect.width() - inset - if show_arrow { bottom + 24. } else { inset };
+    let font = display(if compact {
+        (rect.width() / 15.).clamp(13., 17.)
+    } else {
+        24.
+    });
+    let mut job = egui::text::LayoutJob::simple_singleline(title.to_owned(), font, INK);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    let galley = p.layout_job(job);
+    let pos = rect.left_bottom() + vec2(inset, -bottom - galley.size().y / 2.);
+    p.galley(pos, galley, INK);
+    if toggle.clicked() {
+        Some(CardAction::Favorite)
+    } else if response.clicked() {
+        Some(CardAction::Open)
+    } else {
+        None
+    }
 }
 
 #[derive(Default)]
