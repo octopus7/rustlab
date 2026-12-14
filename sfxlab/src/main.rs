@@ -1,6 +1,7 @@
 mod batch;
 mod catalog;
 mod render;
+mod shots;
 mod showcase;
 mod ui;
 
@@ -31,9 +32,11 @@ struct Args {
     /// Save 480x480 PNGs and a Markdown report in a new run directory.
     #[arg(long, value_name = "DIR")]
     capture: Option<PathBuf>,
-    /// Animation time in seconds for stills.
-    #[arg(long, requires = "capture", default_value_t = 2.0)]
-    time: f32,
+    #[command(flatten)]
+    shots: shots::Options,
+    /// Archive the source files used by this run in sources/<ID>/.
+    #[arg(long, requires = "capture")]
+    save_source: bool,
     /// Maximum simultaneous capture workers.
     #[arg(long, short, requires = "capture", default_value_t = 4, value_parser = clap::value_parser!(u16).range(1..=64))]
     jobs: u16,
@@ -50,10 +53,7 @@ fn main() -> Result<()> {
         ensure!(catalog::valid_id(id), "invalid effect ID '{id}'");
     }
     if let Some(out) = args.capture {
-        ensure!(
-            args.time.is_finite() && args.time >= 0.0,
-            "invalid capture time"
-        );
+        let shots = args.shots.plan(args.camera)?;
         let effects = if args.ids.is_empty() {
             catalog::discover(&args.root)?
         } else {
@@ -65,7 +65,7 @@ fn main() -> Result<()> {
                 .collect()
         };
         ensure!(!effects.is_empty(), "no effects to capture");
-        return batch::capture(&effects, &out, args.time, args.jobs as usize, args.camera);
+        return batch::capture(&effects, &out, &shots, args.jobs as usize, args.save_source);
     }
     let effects = catalog::discover(&args.root)?;
     if args.list {

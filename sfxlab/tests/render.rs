@@ -124,3 +124,79 @@ fn renders_four_sizes_with_motion_and_parallax_in_parallel() {
     }
     fs::remove_dir_all(out).unwrap();
 }
+
+#[test]
+#[ignore = "needs a graphics adapter"]
+fn grids_and_explicit_shots_match_single_renders_and_save_replayable_sources() {
+    let root =
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("shots-{}", std::process::id()));
+    let capture = |name: &str, args: &[&str]| {
+        let dir = root.join(name);
+        let status = Command::new(env!("CARGO_BIN_EXE_sfxlab"))
+            .arg("--capture")
+            .arg(&dir)
+            .args(args)
+            .arg("torch")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        fs::read_dir(dir).unwrap().next().unwrap().unwrap().path()
+    };
+    let grid = capture(
+        "grid",
+        &[
+            "--times",
+            "2,2.5",
+            "--yaws",
+            "0,90",
+            "--save-source",
+            "candle",
+            "torch",
+        ],
+    );
+    let shots = capture(
+        "shots",
+        &[
+            "--shot",
+            "2.5,90",
+            "--shot",
+            "2,0,12,1",
+            "--shot",
+            "1.4,144,18,1.1",
+        ],
+    );
+    let single = capture(
+        "reference",
+        &[
+            "--time", "1.4", "--yaw", "144", "--pitch", "18", "--zoom", "1.1",
+        ],
+    );
+    let frames = capture("frames", &["--frames", "2", "--fps", "2", "--yaw", "90"]);
+    let read = |path: PathBuf| fs::read(path).unwrap();
+    assert_eq!(
+        read(grid.join("torch/0004.png")),
+        read(shots.join("torch/0001.png"))
+    );
+    assert_eq!(
+        read(grid.join("torch/0001.png")),
+        read(shots.join("torch/0002.png"))
+    );
+    assert_eq!(
+        read(shots.join("torch/0003.png")),
+        read(single.join("torch.png"))
+    );
+    assert_eq!(
+        read(frames.join("torch/0002.png")),
+        read(grid.join("torch/0004.png"))
+    );
+    for id in ["torch", "candle"] {
+        assert_eq!(fs::read_dir(grid.join(id)).unwrap().count(), 4);
+        for file in ["effect.toml", "effect.wgsl"] {
+            assert_eq!(
+                read(grid.join("sources").join(id).join(file)),
+                read(PathBuf::from("effects").join(id).join(file))
+            );
+        }
+    }
+    fs::remove_dir_all(root).unwrap();
+}

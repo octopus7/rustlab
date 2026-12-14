@@ -89,9 +89,18 @@ pub struct Scene {
 
 impl Scene {
     pub fn compile(device: &wgpu::Device, noise: &Noise, effect: &Effect) -> Result<Self> {
+        Self::compile_source(device, noise, effect, &effect.source()?)
+    }
+
+    pub fn compile_source(
+        device: &wgpu::Device,
+        noise: &Noise,
+        effect: &Effect,
+        wgsl: &str,
+    ) -> Result<Self> {
         // Put user code first so diagnostics refer to the original WGSL line numbers.
         let source = [
-            effect.source()?.as_str(),
+            wgsl,
             include_str!("common.wgsl"),
             include_str!("screen.wgsl"),
         ]
@@ -249,54 +258,76 @@ pub fn texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture 
     })
 }
 
-pub fn still(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    noise: &Noise,
-    effect: &Effect,
-    time: f32,
-    camera: Camera,
-) -> Result<image::RgbaImage> {
-    const SIDE: u32 = 480;
-    const ROW: usize = SIDE as usize * 4;
-    let scene = Scene::compile(device, noise, effect)?;
-    let texture = texture(device, SIDE, SIDE);
-    let pitch = (ROW as u32).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: None,
-        size: (pitch * SIDE) as u64,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    let mut encoder = device.create_command_encoder(&Default::default());
-    scene.draw(queue, &mut encoder, &texture, time, camera);
-    encoder.copy_texture_to_buffer(
-        texture.as_image_copy(),
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                bytes_per_row: Some(pitch),
-                ..Default::default()
-            },
-        },
-        texture.size(),
-    );
-    queue.submit([encoder.finish()]);
-    let (tx, rx) = mpsc::channel();
-    readback.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
-    device.poll(wgpu::PollType::wait_indefinitely())?;
-    rx.recv()??;
-    let bytes = readback.slice(..).get_mapped_range()?;
-    let mut image = image::RgbaImage::new(SIDE, SIDE);
-    for (row, src) in image
-        .as_chunks_mut::<ROW>()
-        .0
-        .iter_mut()
-        .zip(bytes.chunks_exact(pitch as usize))
-    {
-        row.copy_from_slice(&src[..ROW]);
+const SIDE: u32 = 480;
+const ROW: usize = SIDE as usize * 4;
+
+/// One reusable render target and padded readback buffer per capture worker.
+pub struct CaptureTarget<'a> {
+    device: &'a wgpu::Device,
+    queue: &'a wgpu::Queue,
+    texture: wgpu::Texture,
+    readback: wgpu::Buffer,
+    pitch: u32,
+    pub image: image::RgbaImage,
+}
+
+impl<'a> CaptureTarget<'a> {
+    pub fn new(device: &'a wgpu::Device, queue: &'a wgpu::Queue) -> Self {
+        let pitch = (ROW as u32).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: (pitch * SIDE) as u64,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        Self {
+            device,
+            queue,
+            texture: texture(device, SIDE, SIDE),
+            readback,
+            pitch,
+            image: image::RgbaImage::new(SIDE, SIDE),
+        }
     }
-    Ok(image)
+
+    pub fn render(&mut self, scene: &Scene, time: f32, camera: Camera) -> Result<()> {
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        scene.draw(self.queue, &mut encoder, &self.texture, time, camera);
+        encoder.copy_texture_to_buffer(
+            self.texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &self.readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    bytes_per_row: Some(self.pitch),
+                    ..Default::default()
+                },
+            },
+            self.texture.size(),
+        );
+        let submission = self.queue.submit([encoder.finish()]);
+        let (tx, rx) = mpsc::channel();
+        self.readback
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |r| {
+                let _ = tx.send(r);
+            });
+        self.device.poll(wgpu::PollType::Wait {
+            submission_index: Some(submission),
+            timeout: None,
+        })?;
+        rx.recv()??;
+        let bytes = self.readback.slice(..).get_mapped_range()?;
+        for (row, src) in self
+            .image
+            .as_chunks_mut::<ROW>()
+            .0
+            .iter_mut()
+            .zip(bytes.chunks_exact(self.pitch as usize))
+        {
+            row.copy_from_slice(&src[..ROW]);
+        }
+        drop(bytes);
+        self.readback.unmap();
+        Ok(())
+    }
 }

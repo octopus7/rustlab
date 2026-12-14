@@ -16,6 +16,7 @@ pub struct Metadata {
 pub struct Effect {
     pub id: String,
     pub meta: Result<Metadata>,
+    manifest: String,
     shader: PathBuf,
 }
 
@@ -23,12 +24,17 @@ impl Effect {
     pub fn load(root: &Path, id: &str) -> Self {
         let dir = root.join(id);
         let file = dir.join("effect.toml");
+        let mut manifest = String::new();
         let meta = fs::read_to_string(&file)
             .with_context(|| file.display().to_string())
-            .and_then(|s| toml::from_str(&s).context("invalid effect.toml"));
+            .and_then(|s| {
+                manifest = s;
+                toml::from_str(&manifest).context("invalid effect.toml")
+            });
         Self {
             id: id.to_owned(),
             meta,
+            manifest,
             shader: dir.join("effect.wgsl"),
         }
     }
@@ -38,6 +44,14 @@ impl Effect {
             anyhow::bail!("{error:#}");
         }
         fs::read_to_string(&self.shader).with_context(|| self.shader.display().to_string())
+    }
+
+    pub fn archive(&self, dir: &Path, source: &str) -> Result<()> {
+        let folder = dir.join("sources").join(&self.id);
+        fs::create_dir_all(&folder)?;
+        fs::write(folder.join("effect.toml"), &self.manifest)?;
+        fs::write(folder.join("effect.wgsl"), source)?;
+        Ok(())
     }
 }
 
