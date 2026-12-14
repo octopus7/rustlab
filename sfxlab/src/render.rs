@@ -4,6 +4,14 @@ use eframe::wgpu::{self, util::DeviceExt};
 use std::sync::mpsc;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+// The same files are counted once in a standalone effect's source footprint.
+const SHARED_WGSL: [&str; 3] = [
+    include_str!("common.wgsl"),
+    include_str!("light.wgsl"),
+    include_str!("screen.wgsl"),
+];
+pub const SHARED_BYTES: u64 =
+    (SHARED_WGSL[0].len() + SHARED_WGSL[1].len() + SHARED_WGSL[2].len()) as u64;
 
 #[derive(Clone, Copy, clap::Args)]
 pub struct Camera {
@@ -99,13 +107,8 @@ impl Scene {
         wgsl: &str,
     ) -> Result<Self> {
         // Put user code first so diagnostics refer to the original WGSL line numbers.
-        let source = [
-            wgsl,
-            include_str!("common.wgsl"),
-            include_str!("light.wgsl"),
-            include_str!("screen.wgsl"),
-        ]
-        .join("\n");
+        let [common, light, screen] = SHARED_WGSL;
+        let source = [wgsl, common, light, screen].join("\n");
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(&effect.id),

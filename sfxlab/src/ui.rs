@@ -1,4 +1,4 @@
-use crate::catalog::Effect;
+use crate::{catalog::Effect, render::SHARED_BYTES};
 use eframe::egui::{
     self, Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke,
     StrokeKind, Ui, pos2, vec2,
@@ -357,6 +357,79 @@ pub fn tile(rect: Rect, slot: usize, side: usize, clean: bool) -> Rect {
     Rect::from_min_size(body.min + (size + gap) * cell, size)
 }
 
+fn byte_label(bytes: u64) -> String {
+    if bytes < 1000 {
+        format!("{bytes} B")
+    } else {
+        format!("{:.2} KB", bytes as f64 / 1000.)
+    }
+}
+
+#[test]
+fn standalone_card_counts_source_files_once() {
+    use std::{fs, path::Path};
+    let candle = Effect::load(Path::new("effects"), "candle");
+    let total: u64 = [
+        "effects/candle/effect.wgsl",
+        "effects/candle/effect.toml",
+        "src/common.wgsl",
+        "src/light.wgsl",
+        "src/screen.wgsl",
+    ]
+    .iter()
+    .map(|path| fs::metadata(path).unwrap().len())
+    .sum();
+    assert_eq!(candle.local_bytes().unwrap() + SHARED_BYTES, total);
+    assert_eq!(byte_label(0), "0 B");
+    assert_eq!(byte_label(999), "999 B");
+    assert_eq!(byte_label(16753), "16.75 KB");
+}
+
+fn file_icon(p: &Painter, center: Pos2, side: f32) {
+    let pt = |x: f32, y: f32| center + vec2(x, y) * side / 14.;
+    let stroke = Stroke::new((side / 11.).max(1.), Color32::WHITE);
+    p.add(Shape::closed_line(
+        vec![
+            pt(-5., -6.5),
+            pt(1., -6.5),
+            pt(5., -2.5),
+            pt(5., 6.5),
+            pt(-5., 6.5),
+        ],
+        stroke,
+    ));
+    p.add(Shape::line(
+        vec![pt(1., -6.5), pt(1., -2.5), pt(5., -2.5)],
+        stroke,
+    ));
+    for y in [1., 3.5] {
+        p.line_segment([pt(-2.6, y), pt(2.6, y)], stroke);
+    }
+}
+
+fn asset_row(p: &Painter, rect: Rect, inset: f32, effect: &Effect) {
+    let label = effect
+        .local_bytes()
+        .map_or_else(|| "—".to_owned(), |bytes| byte_label(bytes + SHARED_BYTES));
+    let font_size = (rect.width() / 20.).clamp(9., 13.);
+    let side = font_size * 1.08;
+    let text = p.layout_no_wrap(label, FontId::monospace(font_size), Color32::WHITE);
+    let width = side + 4. + text.size().x;
+    let start = rect.left_bottom() + vec2(inset, -font_size - 4.);
+    let pad = vec2(5., font_size * 0.74);
+    p.rect_filled(
+        Rect::from_min_max(start - pad, start + vec2(width, 0.) + pad),
+        5,
+        Color32::from_black_alpha(166),
+    );
+    file_icon(p, start + vec2(side / 2., 0.), side);
+    p.galley(
+        start + vec2(side + 4., -text.size().y / 2.),
+        text,
+        Color32::WHITE,
+    );
+}
+
 pub fn film_card(ui: &Ui, rect: Rect, effect: &Effect, recommended: bool) {
     let p = ui.painter_at(rect);
     p.rect_stroke(rect, 12, (1., LINE), StrokeKind::Inside);
@@ -365,7 +438,8 @@ pub fn film_card(ui: &Ui, rect: Rect, effect: &Effect, recommended: bool) {
     let mut job = egui::text::LayoutJob::simple_singleline(title.clone(), display(size), INK);
     job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 26.);
     let label = p.layout_job(job);
-    let pos = rect.left_bottom() + vec2(13., -label.size().y - 10.);
+    asset_row(&p, rect, 13., effect);
+    let pos = rect.left_bottom() + vec2(13., -label.size().y - 30.);
     p.galley_with_override_text_color(pos + vec2(1., 1.), label.clone(), Color32::BLACK);
     p.galley(pos, label, INK);
     if recommended {
@@ -399,6 +473,16 @@ pub fn card(
             if let Ok(meta) = &effect.meta {
                 ui.label(&meta.description);
             }
+            ui.separator();
+            ui.strong("Standalone source files");
+            if let Some(local) = effect.local_bytes() {
+                ui.monospace(format!("Total  {} B\n  Effect WGSL + TOML  {local} B\n  Shared WGSL         {SHARED_BYTES} B",local+SHARED_BYTES));
+            } else {
+                ui.label("Source size unavailable");
+            }
+            ui.small("1 KB = 1,000 B. Excludes the host renderer and GPU memory.");
+            ui.small("The renderer generates one shared 256 KiB noise texture.");
+
         });
     let active = response.hovered() || response.has_focus();
     let p = ui.painter_at(rect);
@@ -452,7 +536,8 @@ pub fn card(
         MUTED,
     );
     let show_arrow = rect.width() >= 235. && rect.height() >= 115.;
-    let bottom = if compact { 22. } else { 34. };
+    asset_row(&p, rect, inset, effect);
+    let bottom = if compact { 24. } else { 34. };
     if show_arrow {
         let arrow = rect.right_bottom() - vec2(bottom, bottom);
         let color = if active { ACCENT } else { MUTED };
@@ -471,7 +556,8 @@ pub fn card(
     let mut job = egui::text::LayoutJob::simple_singleline(title.to_owned(), font, INK);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width);
     let galley = p.layout_job(job);
-    let pos = rect.left_bottom() + vec2(inset, -bottom - galley.size().y / 2.);
+    let title_bottom = (rect.width() / 20.).clamp(9., 13.) * 2. + 5.;
+    let pos = rect.left_bottom() + vec2(inset, -title_bottom - galley.size().y);
     p.galley(pos, galley, INK);
     if toggle.clicked() {
         Some(CardAction::Favorite)

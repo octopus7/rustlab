@@ -18,6 +18,7 @@ pub struct Effect {
     pub meta: Result<Metadata>,
     manifest: String,
     shader: PathBuf,
+    shader_bytes: Option<u64>,
 }
 
 impl Effect {
@@ -31,12 +32,23 @@ impl Effect {
                 manifest = s;
                 toml::from_str(&manifest).context("invalid effect.toml")
             });
+        let shader = dir.join("effect.wgsl");
+        let shader_bytes = fs::metadata(&shader)
+            .ok()
+            .filter(|m| m.is_file())
+            .map(|m| m.len());
         Self {
             id: id.to_owned(),
             meta,
             manifest,
-            shader: dir.join("effect.wgsl"),
+            shader,
+            shader_bytes,
         }
+    }
+
+    pub fn local_bytes(&self) -> Option<u64> {
+        self.meta.as_ref().ok()?;
+        Some(self.shader_bytes? + self.manifest.len() as u64)
     }
 
     pub fn source(&self) -> Result<String> {
