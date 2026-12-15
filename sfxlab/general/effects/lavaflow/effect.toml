@@ -1,0 +1,8 @@
+title = "Lava Flow"
+description = "A vent feeds a sinuous river down a terraced basalt slope. Thick lobes creep onto the plain and buckle into cooling glass."
+channels = "R ropy folds / G heat / B fractured basalt / A fine cracks"
+accent = [1,0.43,0.09]
+light = [0,0,0]
+atlas = [3,2]
+curve = [[0,1],[4,1]]
+layers = ["Ravine","Talus","Lava river","Lava toes","Rafts","Spatter","Vapour","Radiance"]

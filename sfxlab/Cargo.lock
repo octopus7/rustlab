@@ -2185,6 +2185,7 @@ dependencies = [
  "bytemuck",
  "clap",
  "eframe",
+ "flate2",
  "glam",
  "image",
  "naga",

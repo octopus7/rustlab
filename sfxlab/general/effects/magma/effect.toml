@@ -1,0 +1,8 @@
+title = "Magma Melt"
+description = "Hairline fractures open into a boiling lake. Gas pockets heave and burst between drifting rafts of black basalt."
+channels = "R fracture depth / G convection / B basalt relief / A folded glass"
+accent = [1,0.37,0.08]
+light = [0,0,0]
+atlas = [4,2]
+curve = [[0,1],[4,1]]
+layers = ["Melt front","Floating crust","Broken rim","Gas blisters","Spatter","Cinders","Fumes","Radiance"]

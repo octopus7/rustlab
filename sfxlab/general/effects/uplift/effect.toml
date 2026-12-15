@@ -1,0 +1,8 @@
+title = "Tectonic Uplift"
+description = "A thrust fault runs through the valley. Red sandstone and slate heave forward in broken shelves, sending scree cascading through sunlit dust."
+channels = "RGB sedimentary rock albedo / A weathered relief"
+accent = [0.96,0.61,0.31]
+light = [0,0,0]
+atlas = [4,4]
+curve = [[0,1],[4,1]]
+layers = ["Thrust sheets","Footwall","Scree","Airborne rock","Grit","Dust jets","Dust clouds","Cracks & shadows"]

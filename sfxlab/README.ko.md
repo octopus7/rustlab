@@ -4,7 +4,7 @@
 
 [Rust Lab](../README.ko.md) / **이펙트 717종** · **개발자 추천 138종** · Rust, wgpu, WGSL
 
-[General SFX](general/README.ko.md)에서 스킬북 목각인형에 상태 변화 16종을 적용하고 텍스처, 메시, 이미터를 조합할 수 있다. `cargo run --release --bin generalsfx`로 실행한다.
+[General SFX](general/README.ko.md)에서 비행·기상·폭발·지형 효과 20종과 스킬북 목각인형의 상태 변화 16종을 확인할 수 있다. `cargo run --release --bin generalsfx`로 실행한다. Space로 멈춘 뒤 O를 누르면 3D 장면을 돌려 볼 수 있다. 같은 목록의 두 번째 항목을 우클릭하면 두 효과가 겹쳐진다. E로 원본을 내보내고 [UE 5.8 변환 도구](general/tools/ue58/README.ko.md)로 나이아가라와 카메라 시퀀스를 생성할 수 있다.
 
 ![5×4 촬영 모드 첫 페이지에 표시된 개발자 추천 이펙트 20종](docs/images/showcase.webp)
 

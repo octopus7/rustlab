@@ -35,6 +35,7 @@ pub struct Effect {
     pub mesh: Vec<[Vec3; 3]>,
     pub material: String,
     pub overlay: Option<Box<Effect>>,
+    pub clip: Option<crate::clip::Clip>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -50,6 +51,8 @@ pub struct Manifest {
     pub hold: Option<[f32; 2]>,
     #[serde(default)]
     pub emitter: Vec<Emitter>,
+    #[serde(default)]
+    pub layers: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -228,6 +231,17 @@ impl Manifest {
             "Invalid light color"
         );
         check_curve("curve", &self.curve, DURATION, 1.0)?;
+        if !self.layers.is_empty() {
+            ensure!(
+                (3..=8).contains(&self.layers.len())
+                    && self.layers.iter().all(|s| !s.trim().is_empty()),
+                "Expected 3..8 named world layers"
+            );
+            ensure!(
+                self.hold.is_none() && self.emitter.is_empty(),
+                "Cannot mix world layers and rig emitters"
+            );
+        }
         let tiles = self.atlas[0]
             .checked_mul(self.atlas[1])
             .filter(|&n| n > 0)
@@ -351,6 +365,9 @@ pub fn files(dir: &Path) -> Vec<&'static str> {
     if dir.join("mesh.obj").is_file() {
         names.push("mesh.obj");
     }
+    if dir.join("motion.bin").is_file() {
+        names.push("motion.bin");
+    }
     names
 }
 
@@ -360,6 +377,10 @@ impl Effect {
         if let Some(other) = overlay {
             ensure!(id != other, "Choose a different component to overlay");
             let mut extra = Self::load(root, other)?;
+            ensure!(
+                base.clip.is_some() == extra.clip.is_some(),
+                "Choose two World components or two States"
+            );
             // One body motion drives all attached emitters. Timing, atlas and mesh
             // still come from the component that authored each emitter.
             extra.info.hold = base.info.hold;
@@ -367,6 +388,12 @@ impl Effect {
         }
         Ok(base)
     }
+    pub fn layer_count(&self) -> usize {
+        self.layers().count()
+            + self.info.layers.len()
+            + self.overlay.as_ref().map_or(0, |e| e.info.layers.len())
+    }
+
     pub fn layers(&self) -> impl Iterator<Item = &Emitter> {
         self.info
             .emitter
@@ -410,7 +437,17 @@ impl Effect {
         } else {
             Vec::new()
         };
+        let clip = if info.layers.is_empty() {
+            None
+        } else {
+            Some(crate::clip::Clip::load(
+                &dir,
+                info.layers.len(),
+                info.atlas,
+            )?)
+        };
         Ok(Self {
+            clip,
             id: id.to_owned(),
             info,
             surface,

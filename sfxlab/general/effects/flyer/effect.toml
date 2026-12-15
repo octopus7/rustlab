@@ -1,0 +1,8 @@
+title = "Diving Flyer"
+description = "A racing glider banks into a dive, skims the rock in a twin wake of dust and climbs out on blue exhaust."
+channels = "RGB wing livery / A clearcoat grain"
+accent = [1,0.39,0.16]
+light = [0,0,0]
+atlas = [4,4]
+curve = [[0,1],[4,1]]
+layers = ["Airframe","Engine glow","Wingtip trails","Wake mist","Ground contact","Dust plumes","Loose stone"]

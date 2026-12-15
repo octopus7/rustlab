@@ -1,0 +1,8 @@
+title = "Aerial Breakup"
+description = "A bright airburst opens the body into nine spinning masses. Glowing fragments draw separate arcs through the sky."
+channels = "R cracks / G basalt relief / B melt pools / A mineral grain"
+accent = [1,0.73,0.36]
+light = [0,0,0]
+atlas = [4,4]
+curve = [[0,1],[4,1]]
+layers = ["Parent and shards","Leading glow","Flaming trails","Ash streams","Airburst","Molten spray","Secondary flares"]

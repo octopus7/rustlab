@@ -1,0 +1,8 @@
+title = "Ground Rupture"
+description = "The ground splits in a branching fault. Stone edges tilt up, loose chips scatter and the glow recedes into the torn seams."
+channels = "R weathered slate / G lamination / B fresh fractures / A mineral inclusions"
+accent = [0.87,0.66,0.43]
+light = [0,0,0]
+atlas = [4,2]
+curve = [[0,1],[4,1]]
+layers = ["Main fault","Branches","Raised plates","Stone chips","Vented dust","Hot slivers","Ground light"]

@@ -1,0 +1,8 @@
+title = "Mach Cone"
+description = "Water vapour condenses into a thick cone around a climbing jet, then bursts away in a widening ring."
+channels = "R cloud mass / G fine eddies / B streamlines / A erosion"
+accent = [0.66,0.84,1]
+light = [0,0,0]
+atlas = [4,2]
+curve = [[0,1],[4,1]]
+layers = ["Stratosphere jet","Thrusters","Compression","Vapour shell","Turbulence","Breakaway","Slipstream","Cirrus"]

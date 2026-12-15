@@ -1,0 +1,8 @@
+title = "Implosion"
+description = "A black core tears stone from the ground. Dust, plasma and branching arcs spiral inward until the core snaps shut."
+channels = "R turbulent density / G filament ridges / B mineral grain / A fracture lines"
+accent = [0.19,0.9,1]
+light = [0,0,0]
+atlas = [4,3]
+curve = [[0,1],[4,1]]
+layers = ["Event horizon","Accretion","Uprooted rock","Dust wakes","Arcs","Incandescence","Pressure front","Light"]

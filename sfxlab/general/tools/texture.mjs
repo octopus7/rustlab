@@ -46,7 +46,44 @@ function chunk(name, data) {
   return bytes;
 }
 
-export function png(file, w, h, pixel) {
+// Choose a reversible PNG predictor per scanline. Reuse scratch rows across
+// the image and work from the bottom up so the previous row is still raw.
+function filterRows(bytes, stride) {
+  const rows = Array.from({length: 5}, (_, i) => {
+    const row = Buffer.alloc(stride);
+    row[0] = i;
+    return row;
+  });
+  const scores = new Float64Array(5);
+  for (let start = bytes.length - stride; start >= 0; start -= stride) {
+    scores.fill(0);
+    for (let i = 1; i < stride; i++) {
+      const j = start + i;
+      const v = bytes[j], a = i > 4 ? bytes[j - 4] : 0;
+      const b = start ? bytes[j - stride] : 0;
+      const c = start && i > 4 ? bytes[j - stride - 4] : 0;
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      const paeth = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      rows[0][i] = v;
+      rows[1][i] = v - a;
+      rows[2][i] = v - b;
+      rows[3][i] = v - ((a + b) >> 1);
+      rows[4][i] = v - paeth;
+      for (let k = 0; k < rows.length; k++) {
+        const n = rows[k][i];
+        scores[k] += Math.min(n, 256 - n);
+      }
+    }
+    rows[scores.indexOf(Math.min(...scores))].copy(bytes, start);
+  }
+}
+
+// Preserve the original States encoder for reproducible bakes.
+export function filteredPng(file, w, h, pixel) {
+  png(file, w, h, pixel, true);
+}
+
+export function png(file, w, h, pixel, filtered = false) {
   const head = Buffer.alloc(13);
   head.writeUInt32BE(w);
   head.writeUInt32BE(h,4);
@@ -63,6 +100,7 @@ export function png(file, w, h, pixel) {
       }
     }
   }
+  if (filtered) filterRows(data, stride);
   writeFileSync(file, Buffer.concat([
     Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR',head),
     chunk('IDAT', deflateSync(data,{level:9})), chunk('IEND',Buffer.alloc(0))

@@ -4,7 +4,7 @@
 
 [Rust Lab](../README.md) / **717 effects** · **138 developer picks** · Rust, wgpu and WGSL
 
-[General SFX](general/AUTHORING.md) previews 16 material and particle effects on the Skillbook rig. Run `cargo run --release --bin generalsfx` and right-click a second component to add its emitters.
+[General SFX](general/DYNAMICS.md) previews 20 animated 3D world effects and [16 character states](general/AUTHORING.md) on the Skillbook rig. Run `cargo run --release --bin generalsfx`. Press Space to freeze the action and O to orbit. Right-click a second effect to layer it into the shot. Press E to export assets. See the [Unreal handoff](general/WORLD-HANDOFF.md) to generate Niagara systems and camera sequences for UE 5.8.
 
 ![The first 20 developer picks in the 5×4 filming grid, from Candle to Clover Cure](docs/images/showcase.webp)
 

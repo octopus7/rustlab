@@ -50,3 +50,16 @@ fn tone(linear:vec3f)->vec3f {
     let grain=fract(52.982*fract(dot(v.clip.xy,vec2f(0.06711056,0.00583715))))-0.5;
     return vec4f(c+vec3f(grain/255.),1.);
 }
+
+// A transparent card has no display background, lens vignette or grain.
+// Convert the additive bloom fringe into partial coverage so even ordinary
+// straight-alpha sprites retain their halo. Preserve dark opaque material.
+@fragment fn cutout(v:Quad)->@location(0) vec4f {
+    let layer=textureSampleLevel(src,filtered,v.uv,0.);
+    let glow=textureSampleLevel(bloom,filtered,v.uv,0.).rgb;
+    let rgb=tone((layer.rgb+glow*0.165)*0.862);
+    let peak=max(rgb.r,max(rgb.g,rgb.b));
+    let coverage=max(saturate(layer.a),pow(peak,2.2));
+    if coverage<0.5/255. { return vec4f(0.); }
+    return vec4f(saturate(rgb*pow(coverage,-1./2.2)),coverage);
+}

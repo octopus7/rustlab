@@ -1,0 +1,8 @@
+title = "Vortex Contrail"
+description = "Two wingtip vortices braid together through a double roll and unravel in the crosswind."
+channels = "R pearl / G curled vapour / B fibres / A pockets"
+accent = [0.39,0.89,1]
+light = [0,0,0]
+atlas = [4,2]
+curve = [[0,1],[4,1]]
+layers = ["Courier","Exhaust","Vortex cores","Spirals","Ice fog","Loose wisps","High clouds"]

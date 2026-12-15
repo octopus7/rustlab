@@ -1,0 +1,8 @@
+title = "Lightning Strike"
+description = "A stepped leader connects with the earth. Return strokes split the sky and throw out veils of hot grit."
+channels = "R hot core / G ionized sheath / B corona / A turbulence"
+accent = [0.51,0.79,1]
+light = [0,0,0]
+atlas = [4,4]
+curve = [[0,1],[4,1]]
+layers = ["Thunderheads","Wind and rain","Lightning","Forks","Ground arcs","Impact","Dust and sparks","Light"]

@@ -103,6 +103,7 @@ enum Pass {
     Reduce,
     Spread,
     Grade,
+    Cutout,
     Emblem,
 }
 
@@ -136,6 +137,7 @@ fn pipeline(device: &gpu::Device, shader: &gpu::ShaderModule, pass: Pass) -> gpu
         Reduce => ("full", "reduce", &[][..]),
         Spread => ("full", "spread", &[][..]),
         Grade => ("full", "grade", &[][..]),
+        Cutout => ("full", "cutout", &[][..]),
         Emblem => ("emblem_vs", "emblem_fs", &[][..]),
     };
     let msaa = matches!(pass, Sky | Model | Magic);
@@ -153,7 +155,7 @@ fn pipeline(device: &gpu::Device, shader: &gpu::ShaderModule, pass: Pass) -> gpu
         alpha: gpu::BlendComponent::REPLACE,
     });
     let targets = [Some(gpu::ColorTargetState {
-        format: if matches!(pass, Grade | Emblem) {
+        format: if matches!(pass, Grade | Cutout | Emblem) {
             DISPLAY
         } else {
             HDR
@@ -240,7 +242,7 @@ impl Program {
         pass.set_bind_group(0, &self.group, &[]);
     }
 }
-struct Bloom {
+pub struct Bloom {
     extract: gpu::RenderPipeline,
     reduce: gpu::RenderPipeline,
     spread: gpu::RenderPipeline,
@@ -248,10 +250,34 @@ struct Bloom {
     sampler: gpu::Sampler,
 }
 
-struct Surface {
+impl Bloom {
+    pub fn new(device: &gpu::Device) -> Self {
+        Self::with_finish(device, Pass::Grade)
+    }
+    /// Keep the coverage of a scene rendered onto transparent black.
+    pub fn cutout(device: &gpu::Device) -> Self {
+        Self::with_finish(device, Pass::Cutout)
+    }
+    fn with_finish(device: &gpu::Device, grade: Pass) -> Self {
+        let finish = device.create_shader_module(gpu::include_wgsl!("finish.wgsl"));
+        Self {
+            extract: pipeline(device, &finish, Pass::Extract),
+            reduce: pipeline(device, &finish, Pass::Reduce),
+            spread: pipeline(device, &finish, Pass::Spread),
+            grade: pipeline(device, &finish, grade),
+            sampler: linear_sampler(device, false, false),
+        }
+    }
+}
+
+struct Mirror {
     mirrored: gpu::TextureView,
     mirror_depth: gpu::TextureView,
     reflection: gpu::BindGroup,
+}
+
+/// Multisampled linear scene, bloom pyramid and display-ready output.
+pub struct Film {
     scene: gpu::TextureView,
     depth: gpu::TextureView,
     hdr: gpu::TextureView,
@@ -263,7 +289,7 @@ struct Surface {
     image: gpu::Texture,
 }
 
-impl Surface {
+impl Mirror {
     fn new(device: &gpu::Device, b: &Bloom, model: &gpu::RenderPipeline, size: [u32; 2]) -> Self {
         use gpu::BindingResource::{Sampler, TextureView as View};
         let reflected = size.map(|v| (v / 2).max(1));
@@ -284,6 +310,17 @@ impl Surface {
                 },
             ],
         });
+        Self {
+            mirrored,
+            mirror_depth,
+            reflection,
+        }
+    }
+}
+
+impl Film {
+    pub fn new(device: &gpu::Device, b: &Bloom, size: [u32; 2]) -> Self {
+        use gpu::BindingResource::{Sampler, TextureView as View};
         let scene = texture(device, "Scene", size, HDR, AA).create_view(&Default::default());
         let depth = texture(device, "Depth", size, DEPTH, AA).create_view(&Default::default());
         let hdr = texture(device, "Resolve", size, HDR, 1).create_view(&Default::default());
@@ -309,9 +346,6 @@ impl Surface {
             [View(&hdr), Sampler(&b.sampler), View(&layers[0])],
         );
         Self {
-            mirrored,
-            mirror_depth,
-            reflection,
             scene,
             depth,
             hdr,
@@ -323,7 +357,40 @@ impl Surface {
             image,
         }
     }
-    fn postprocess(&self, encoder: &mut gpu::CommandEncoder, b: &Bloom) {
+    pub fn image(&self) -> &gpu::Texture {
+        &self.image
+    }
+
+    pub fn record(
+        &self,
+        encoder: &mut gpu::CommandEncoder,
+        b: &Bloom,
+        draw: impl FnOnce(&mut gpu::RenderPass<'_>),
+    ) {
+        {
+            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
+                label: Some("HDR scene"),
+                color_attachments: &[Some(gpu::RenderPassColorAttachment {
+                    view: &self.scene,
+                    resolve_target: Some(&self.hdr),
+                    depth_slice: None,
+                    ops: gpu::Operations {
+                        load: gpu::LoadOp::Clear(gpu::Color::BLACK),
+                        store: gpu::StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: Some(gpu::RenderPassDepthStencilAttachment {
+                    view: &self.depth,
+                    stencil_ops: None,
+                    depth_ops: Some(gpu::Operations {
+                        load: gpu::LoadOp::Clear(1.),
+                        store: gpu::StoreOp::Discard,
+                    }),
+                }),
+                ..Default::default()
+            });
+            draw(&mut pass);
+        }
         let mut fullscreen = |dst: &gpu::TextureView,
                               pipe: &gpu::RenderPipeline,
                               group: &gpu::BindGroup,
@@ -433,7 +500,8 @@ pub struct Renderer<S = Skill> {
     mirror: Program,
     glint: Program,
     bloom: Bloom,
-    surface: Surface,
+    surface: Film,
+    glaze: Mirror,
 
     vertices: gpu::Buffer,
     indices: gpu::Buffer,
@@ -481,7 +549,6 @@ impl<S: Performance> Renderer<S> {
             anyhow::bail!("{err}")
         }
         let scope = device.push_error_scope(gpu::ErrorFilter::Validation);
-        let finish = device.create_shader_module(gpu::include_wgsl!("finish.wgsl"));
         let uniform = device.create_buffer(&gpu::BufferDescriptor {
             label: Some("Performance"),
             size: size_of::<Globals>() as u64,
@@ -568,14 +635,9 @@ impl<S: Performance> Renderer<S> {
         let magic = make(Pass::Magic);
         let mirror = make(Pass::Mirror);
         let glint = make(Pass::Glint);
-        let bloom = Bloom {
-            extract: pipeline(device, &finish, Pass::Extract),
-            reduce: pipeline(device, &finish, Pass::Reduce),
-            spread: pipeline(device, &finish, Pass::Spread),
-            grade: pipeline(device, &finish, Pass::Grade),
-            sampler: linear_sampler(device, false, false),
-        };
-        let surface = Surface::new(device, &bloom, &objects.pipeline, size);
+        let bloom = Bloom::new(device);
+        let surface = Film::new(device, &bloom, size);
+        let glaze = Mirror::new(device, &bloom, &objects.pipeline, size);
         if let Some(err) = pollster::block_on(scope.pop()) {
             anyhow::bail!("{err}")
         }
@@ -649,6 +711,7 @@ impl<S: Performance> Renderer<S> {
             glint,
             bloom,
             surface,
+            glaze,
             vertices,
             indices,
             ranges: library.ranges,
@@ -668,7 +731,8 @@ impl<S: Performance> Renderer<S> {
         if self.size() == size {
             return false;
         }
-        self.surface = Surface::new(device, &self.bloom, &self.objects.pipeline, size);
+        self.surface = Film::new(device, &self.bloom, size);
+        self.glaze = Mirror::new(device, &self.bloom, &self.objects.pipeline, size);
         true
     }
     fn size(&self) -> [u32; 2] {
@@ -824,7 +888,7 @@ impl<S: Performance> Renderer<S> {
             let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
                 label: Some("Polished floor"),
                 color_attachments: &[Some(gpu::RenderPassColorAttachment {
-                    view: &self.surface.mirrored,
+                    view: &self.glaze.mirrored,
                     resolve_target: None,
                     depth_slice: None,
                     ops: gpu::Operations {
@@ -833,7 +897,7 @@ impl<S: Performance> Renderer<S> {
                     },
                 })],
                 depth_stencil_attachment: Some(gpu::RenderPassDepthStencilAttachment {
-                    view: &self.surface.mirror_depth,
+                    view: &self.glaze.mirror_depth,
                     stencil_ops: None,
                     depth_ops: Some(gpu::Operations {
                         load: gpu::LoadOp::Clear(1.),
@@ -850,40 +914,18 @@ impl<S: Performance> Renderer<S> {
                 pass.draw(0..self.fx_count, 0..1);
             }
         }
-        {
-            let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
-                label: Some("Duel"),
-                color_attachments: &[Some(gpu::RenderPassColorAttachment {
-                    view: &self.surface.scene,
-                    resolve_target: Some(&self.surface.hdr),
-                    depth_slice: None,
-                    ops: gpu::Operations {
-                        load: gpu::LoadOp::Clear(gpu::Color::BLACK),
-                        store: gpu::StoreOp::Discard,
-                    },
-                })],
-                depth_stencil_attachment: Some(gpu::RenderPassDepthStencilAttachment {
-                    view: &self.surface.depth,
-                    stencil_ops: None,
-                    depth_ops: Some(gpu::Operations {
-                        load: gpu::LoadOp::Clear(1.),
-                        store: gpu::StoreOp::Discard,
-                    }),
-                }),
-                ..Default::default()
-            });
-            self.sky.set(&mut pass);
+        self.surface.record(encoder, &self.bloom, |pass| {
+            self.sky.set(pass);
             pass.draw(0..3, 0..1);
-            self.objects.set(&mut pass);
-            pass.set_bind_group(1, &self.surface.reflection, &[]);
-            self.solids(&mut pass);
+            self.objects.set(pass);
+            pass.set_bind_group(1, &self.glaze.reflection, &[]);
+            self.solids(pass);
             if self.fx_count > 0 {
-                self.magic.set(&mut pass);
+                self.magic.set(pass);
                 pass.set_vertex_buffer(0, self.particles.slice(..));
                 pass.draw(0..self.fx_count, 0..1);
             }
-            overlay(&mut pass);
-        }
-        self.surface.postprocess(encoder, &self.bloom);
+            overlay(pass);
+        });
     }
 }

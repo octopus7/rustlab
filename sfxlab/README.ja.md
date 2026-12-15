@@ -4,7 +4,7 @@
 
 [Rust Lab](../README.ja.md) / **エフェクト 717 種類** · **開発者のおすすめ 138 種類** · Rust、wgpu、WGSL
 
-[General SFX](general/AUTHORING.md) では、スキルブックの木製人形に 16 種類の状態変化を適用できます。`cargo run --release --bin generalsfx` で起動し、別の項目を右クリックすると、そのエミッターを重ねられます。
+[General SFX](general/DYNAMICS.md) では、飛行・天候・爆発・地形の 3D エフェクト 20 種類と、スキルブックの木製人形に適用する [16 種類の状態変化](general/AUTHORING.md) を確認できます。`cargo run --release --bin generalsfx` で起動し、Space で一時停止して O を押すとカメラが周回します。同じ一覧の別の項目を右クリックすると、2 つのエフェクトを重ねられます。E で素材を書き出し、[UE 5.8 用の変換ツール](general/WORLD-HANDOFF.md) で Niagara システムとカメラシーケンスを生成できます。
 
 ![5×4 撮影モードの最初のページに並ぶ開発者おすすめの 20 種類](docs/images/showcase.webp)
 

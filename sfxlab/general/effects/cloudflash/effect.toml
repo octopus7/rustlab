@@ -1,0 +1,8 @@
+title = "Cloud Lightning"
+description = "A blue-white discharge crawls from cloud to cloud, briefly revealing the folds inside the storm front."
+channels = "R water vapour / G turbulence / B fine erosion / A cloud cover"
+accent = [0.61,0.69,1]
+light = [0,0,0]
+atlas = [4,4]
+curve = [[0,1],[4,1]]
+layers = ["Storm front","Sheet lightning","Leaders","Forks","Air glow","Low scud","Valley light"]

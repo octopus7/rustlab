@@ -18,6 +18,8 @@ const SKIN: &str = include_str!("surface.wgsl");
 const NO_OFFSET: &str = "fn deform(s:Skin)->vec3f {return vec3f(0.);}";
 
 pub struct Controls {
+    pub fixed_shot: Option<f32>,
+    pub placement: crate::placement::Placement,
     pub enabled: Vec<bool>,
     pub intensity: Option<f32>,
     pub material: bool,
@@ -41,15 +43,27 @@ fn source(effect: &Effect) -> String {
 }
 
 pub fn validate_shader(effect: &Effect) -> Result<()> {
-    let wgsl = source(effect);
-    let module = naga::front::wgsl::parse_str(&wgsl)
-        .map_err(|e| anyhow::anyhow!("{}", e.emit_to_string(&wgsl)))?;
+    let wgsl = if effect.clip.is_some() {
+        crate::world::source(effect)
+    } else {
+        source(effect)
+    };
+    check_source(&wgsl)?;
+    if let Some(overlay) = &effect.overlay {
+        validate_shader(overlay)?;
+    }
+    Ok(())
+}
+
+pub fn check_source(wgsl: &str) -> Result<()> {
+    let module = naga::front::wgsl::parse_str(wgsl)
+        .map_err(|e| anyhow::anyhow!("{}", e.emit_to_string(wgsl)))?;
     naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
         naga::valid::Capabilities::default(),
     )
     .validate(&module)
-    .map_err(|e| anyhow::anyhow!("{}", e.emit_to_string(&wgsl)))?;
+    .map_err(|e| anyhow::anyhow!("{}", e.emit_to_string(wgsl)))?;
     Ok(())
 }
 
@@ -109,13 +123,81 @@ impl Performance for Act {
     }
 }
 
-pub struct Engine {
+pub enum Engine {
+    Character(Box<Character>),
+    World(Box<crate::world::Stage>),
+}
+impl Engine {
+    pub fn new(
+        device: &gpu::Device,
+        queue: &gpu::Queue,
+        size: [u32; 2],
+        effect: Effect,
+    ) -> Result<Self> {
+        Self::with_background(device, queue, size, effect, false)
+    }
+    pub fn with_background(
+        device: &gpu::Device,
+        queue: &gpu::Queue,
+        size: [u32; 2],
+        effect: Effect,
+        transparent: bool,
+    ) -> Result<Self> {
+        if effect.clip.is_some() {
+            Ok(Self::World(Box::new(crate::world::Stage::new(
+                device,
+                queue,
+                size,
+                effect,
+                transparent,
+            )?)))
+        } else {
+            Ok(Self::Character(Box::new(Character::new(
+                device, queue, size, effect,
+            )?)))
+        }
+    }
+    pub fn effect(&self) -> &Effect {
+        match self {
+            Self::Character(s) => s.effect(),
+            Self::World(s) => &s.effect,
+        }
+    }
+    pub fn image(&self) -> &gpu::Texture {
+        match self {
+            Self::Character(s) => s.image(),
+            Self::World(s) => s.image(),
+        }
+    }
+    pub fn resize(&mut self, device: &gpu::Device, size: [u32; 2]) -> bool {
+        match self {
+            Self::Character(s) => s.resize(device, size),
+            Self::World(s) => s.resize(device, size),
+        }
+    }
+    pub fn draw(
+        &mut self,
+        device: &gpu::Device,
+        queue: &gpu::Queue,
+        encoder: &mut gpu::CommandEncoder,
+        t: f32,
+        camera: Camera,
+        controls: &Controls,
+    ) {
+        match self {
+            Self::Character(s) => s.draw(device, queue, encoder, t, camera, controls),
+            Self::World(s) => s.draw(device, queue, encoder, t, camera, controls),
+        }
+    }
+}
+
+pub struct Character {
     stage: Renderer<Act>,
     particles: Particles,
     overlay: Option<Particles>,
     rig: &'static Rig,
 }
-impl Engine {
+impl Character {
     pub fn new(
         device: &gpu::Device,
         queue: &gpu::Queue,

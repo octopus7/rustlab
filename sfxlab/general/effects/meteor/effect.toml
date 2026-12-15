@@ -1,0 +1,8 @@
+title = "Meteor Entry"
+description = "A tumbling mass of basalt sheds incandescent chips and a rolling column of soot on its descent."
+channels = "R fissures / G crust relief / B thermal stress / A granular detail"
+accent = [1,0.49,0.17]
+light = [0,0,0]
+atlas = [4,4]
+curve = [[0,1],[4,1]]
+layers = ["Meteor","Compression bow","Fire sheets","Hot wake","Smoke","Sparks","Spalling rock"]

@@ -1,0 +1,8 @@
+title = "Cloud Break"
+description = "A tumbling meteor tears through a storm. Sunlight spills through the rolling cloud wall as the wake peels away."
+channels = "R cloud mass / G fine turbulence / B basalt relief / A incandescent fissures"
+accent = [0.66,0.84,1]
+light = [0,0,0]
+atlas = [4,4]
+curve = [[0,1],[4,1]]
+layers = ["Overcast","Cloud wall","Pressure wave","Sun shafts","Meteor","Plasma","Wake","Cinders"]

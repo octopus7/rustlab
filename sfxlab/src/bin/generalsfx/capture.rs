@@ -1,5 +1,6 @@
 use crate::{
     Args,
+    atlas::Atlas,
     data::Effect,
     engine::{Controls, Engine},
 };
@@ -19,8 +20,10 @@ pub struct Session {
     device: wgpu::Device,
     queue: wgpu::Queue,
     engine: Engine,
+    atlas: Option<Atlas>,
     readback: Readback,
     camera: Camera,
+    turntable: bool,
     controls: Controls,
     dir: PathBuf,
     log: LineWriter<fs::File>,
@@ -37,7 +40,15 @@ impl Session {
             .id
             .as_deref()
             .context("Capture requires an effect ID")?;
-        let times = if args.frames == 1 {
+        let size = [args.width, args.height];
+        let atlas = args
+            .flipbook
+            .map(|n| Atlas::new(n, size, args.time[0], args.duration.unwrap_or(4.)));
+        let times = if let Some(sheet) = &atlas {
+            sheet.times()
+        } else if args.turntable {
+            vec![args.time[0]; args.frames as usize]
+        } else if args.frames == 1 {
             args.time.clone()
         } else {
             (0..args.frames)
@@ -58,8 +69,13 @@ impl Session {
             )?);
         }
         let (device, queue) = gpu.as_ref().unwrap().clone();
-        let size = [args.width, args.height];
-        let engine = Engine::new(&device, &queue, size, effect)?;
+        let engine = Engine::with_background(
+            &device,
+            &queue,
+            size,
+            effect,
+            args.transparent || args.flipbook.is_some(),
+        )?;
         let readback = Readback::new(&device, size);
         let mut log = LineWriter::new(fs::File::create(dir.join("frames.csv"))?);
         writeln!(
@@ -70,8 +86,10 @@ impl Session {
             device,
             queue,
             engine,
+            atlas,
             readback,
             camera: args.camera(),
+            turntable: args.turntable,
             controls,
             dir: dir.to_owned(),
             log,
@@ -87,7 +105,11 @@ impl Session {
             return Ok(true);
         };
         let begin = Instant::now();
-        let c = self.camera;
+        let mut c = self.camera;
+        if self.turntable {
+            // Leave out the duplicate endpoint so the last frame loops into the first.
+            c.yaw += 360. * self.frame as f32 / self.times.len() as f32;
+        }
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.engine.draw(
             &self.device,
@@ -100,12 +122,21 @@ impl Session {
         let image = self
             .readback
             .read(&self.device, &self.queue, encoder, self.engine.image())?;
-        let name = format!("{:04}.png", self.frame + 1);
-        let tmp = self.dir.join(format!("{name}.tmp"));
-        image
-            .save_with_format(&tmp, image::ImageFormat::Png)
-            .with_context(|| format!("Encoding {name}"))?;
-        fs::rename(tmp, self.dir.join(&name)).with_context(|| format!("Publishing {name}"))?;
+        let name = if let Some(atlas) = &mut self.atlas {
+            atlas.insert(self.frame, image);
+            if self.frame + 1 == self.times.len() {
+                atlas.save(&self.dir, &self.engine.effect().id)?;
+            }
+            format!("tile-{:04}", self.frame)
+        } else {
+            let name = format!("{:04}.png", self.frame + 1);
+            let tmp = self.dir.join(format!("{name}.tmp"));
+            image
+                .save_with_format(&tmp, image::ImageFormat::Png)
+                .with_context(|| format!("Encoding {name}"))?;
+            fs::rename(tmp, self.dir.join(&name)).with_context(|| format!("Publishing {name}"))?;
+            name
+        };
         writeln!(
             self.log,
             "{name},{t},{},{},{},{:?},{},{},{},{:.3},{:.3}",

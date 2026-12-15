@@ -1,0 +1,8 @@
+title = "Fireball Explosion"
+description = "A ground flash throws out incandescent jets. A second pocket ignites beneath the rolling crown of smoke."
+channels = "R ash / G mineral grain / B roughness / A molten seams"
+accent = [1,0.43,0.16]
+light = [0,0,0]
+atlas = [8,8]
+curve = [[0,1],[4,1]]
+layers = ["Fireball","Afterburn","Flame jets","Smoke column","Dust wave","Rock debris","Embers","Light"]

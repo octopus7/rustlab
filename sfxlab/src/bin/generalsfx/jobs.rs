@@ -47,7 +47,7 @@ fn failed(dir: &Path, state: &str, error: &anyhow::Error) {
 }
 
 fn preview(args: &Args) -> bool {
-    args.frames == 1 && args.time.len() <= 1
+    args.flipbook.is_none() && args.frames == 1 && args.time.len() <= 1
 }
 
 fn submit(args: &Args, out: &Path, queued: bool) -> Result<PathBuf> {

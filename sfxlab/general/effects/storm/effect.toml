@@ -1,0 +1,8 @@
+title = "Storm Formation"
+description = "A sunlit opening narrows as thunderheads roll inward, dragging long ribbons of scud around the eye."
+channels = "R curl / G billows / B wind streaks / A cirrus coverage"
+accent = [0.6,0.76,0.92]
+light = [0,0,0]
+atlas = [3,3]
+curve = [[0,1],[4,1]]
+layers = ["High cirrus","Horizon banks","Sunbreak","Eye wall","Rolling shelf","Low scud"]

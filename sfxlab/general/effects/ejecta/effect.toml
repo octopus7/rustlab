@@ -1,0 +1,8 @@
+title = "Impact Ejecta"
+description = "A glancing impact throws a fan of earth and tumbling boulders downrange. Fine dust hangs above the scar as the stones bounce and settle."
+channels = "R ironstone / G directional relief / B mineral grains / A fractured seams"
+accent = [0.89,0.64,0.41]
+light = [0,0,0]
+atlas = [4,4]
+curve = [[0,1],[4,1]]
+layers = ["Impact","Crater lip","Boulders","Soil jets","Flying grit","Dust cloud","Aftershocks"]

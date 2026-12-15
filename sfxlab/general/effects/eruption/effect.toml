@@ -1,0 +1,8 @@
+title = "Lava Eruption"
+description = "A basalt vent bursts under pressure. Ropes of lava split into airborne clots and fall through a rolling bank of ash."
+channels = "R molten seams / G marbled flow / B broken crust / A vesicles"
+accent = [1,0.38,0.08]
+light = [0,0,0]
+atlas = [4,4]
+curve = [[0,1],[4,1]]
+layers = ["Volcanic vent","Lava fountain","Flying clots","Hot spatter","Impact pools","Ash plume","Steam","Radiant heat"]
