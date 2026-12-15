@@ -1,0 +1,174 @@
+title = "Melt"
+description = "Brass trim sags into glowing strands. Heavy drops break free and spread into cooling pools."
+channels = "R liquid flow / G oxide / B horizontal slope / A vertical slope"
+accent = [1.0, 0.63, 0.18]
+light = [0.098, 0.031, 0.004]
+atlas = [4, 4]
+curve = [[0.0,0.0], [0.14,0.0], [0.53,0.39], [1.02,0.91], [1.38,1.0], [2.68,1.0], [3.17,0.78], [3.63,0.23], [3.94,0.0], [4.0,0.0]]
+
+# The shoulder drop tracks the plate through the last frame of the neck.
+# The free bulb takes over at the same point and snapshots the animated joint.
+[[emitter]]
+name = "Shoulder meniscus"
+kind = "sprite"
+anchor = "shoulder1"
+count = 1
+size = [0.284, 0.284]
+color = [3.85, 2.28, 1.25]
+offset = [-0.043, -0.151, 0.094]
+first = 0
+frames = 8
+start = 0.64
+end = 0.65
+life = [0.92, 0.92]
+burst = true
+follow = true
+fade = [[0.0,0.0], [0.11,1.0], [0.92,1.0], [1.0,0.0]]
+scale = [[0.0,1.0], [1.0,1.0]]
+
+[[emitter]]
+name = "Shoulder release"
+kind = "sprite"
+anchor = "shoulder1"
+count = 1
+size = [0.156, 0.156]
+color = [3.85, 2.28, 1.25]
+offset = [-0.05, -0.219, 0.094]
+velocity = [-0.075, -0.21, 0.09]
+gravity = -8.9
+first = 8
+frames = 4
+start = 1.49
+end = 1.50
+life = [0.57, 0.57]
+burst = true
+floor = true
+fade = [[0.0,0.0], [0.08,1.0], [0.83,1.0], [1.0,0.0]]
+scale = [[0.0,1.0], [0.79,0.98], [1.0,0.4]]
+
+[[emitter]]
+name = "Shoulder splash"
+kind = "sprite"
+anchor = "root"
+count = 1
+size = [0.31, 0.31]
+color = [3.4, 1.76, 0.83]
+offset = [-0.066, 0.014, 0.353]
+first = 12
+frames = 3
+start = 1.96
+end = 1.97
+life = [1.74, 1.74]
+burst = true
+fade = [[0.0,0.0], [0.04,1.0], [0.54,1.0], [1.0,0.0]]
+scale = [[0.0,0.26], [0.06,0.94], [0.27,1.0], [1.0,1.06]]
+
+[[emitter]]
+name = "Molten fringes"
+kind = "sprite"
+anchor = "metal"
+count = 16
+size = [0.162, 0.246]
+color = [3.7, 2.12, 1.13]
+offset = [-0.017, -0.08, 0.016]
+first = 0
+frames = 8
+start = 0.34
+end = 2.70
+life = [0.66, 1.03]
+follow = true
+fade = [[0.0,0.0], [0.15,1.0], [0.88,1.0], [1.0,0.0]]
+scale = [[0.0,1.0], [1.0,1.0]]
+
+[[emitter]]
+name = "Belt runoff"
+kind = "sprite"
+anchor = "hip"
+count = 3
+size = [0.192, 0.248]
+color = [3.96, 2.64, 1.32]
+offset = [-0.124, -0.031, 0.018]
+spread = [0.008, 0.008, 0.108]
+first = 0
+frames = 8
+start = 0.46
+end = 2.72
+life = [0.66, 0.92]
+follow = true
+fade = [[0.0,0.0], [0.15,1.0], [0.9,1.0], [1.0,0.0]]
+scale = [[0.0,1.0], [1.0,1.0]]
+
+[[emitter]]
+name = "Liquid brass"
+kind = "sprite"
+anchor = "metal"
+count = 12
+size = [0.069, 0.129]
+color = [3.36, 1.88, 1.12]
+offset = [-0.022, -0.092, 0.021]
+velocity = [-0.055, -0.26, 0.052]
+scatter = [0.32, 0.14, 0.33]
+gravity = -8.8
+first = 8
+frames = 4
+start = 0.80
+end = 2.98
+life = [0.51, 0.69]
+floor = true
+fade = [[0.0,0.0], [0.10,1.0], [0.77,1.0], [1.0,0.0]]
+scale = [[0.0,0.72], [0.17,1.0], [0.73,0.92], [1.0,0.28]]
+
+[[emitter]]
+name = "Spun globules"
+kind = "mesh"
+anchor = "metal"
+count = 16
+size = [0.028, 0.073]
+color = [3.65, 0.84, 0.085]
+offset = [-0.01, -0.036, 0.01]
+velocity = [-0.047, -0.095, 0.046]
+scatter = [0.61, 0.29, 0.55]
+gravity = -9.6
+spin = 7.3
+start = 0.84
+end = 2.86
+life = [0.51, 0.77]
+floor = true
+fade = [[0.0,0.0], [0.08,1.0], [0.67,1.0], [1.0,0.0]]
+scale = [[0.0,0.32], [0.10,1.0], [0.65,0.93], [1.0,0.18]]
+
+[[emitter]]
+name = "Cooling pools"
+kind = "sprite"
+anchor = "root"
+count = 9
+size = [0.127, 0.284]
+color = [2.96, 1.39, 0.73]
+offset = [-0.089, 0.012, 0.048]
+spread = [0.39, 0.003, 0.34]
+first = 12
+frames = 3
+start = 1.16
+end = 2.78
+life = [1.03, 1.64]
+burst = true
+fade = [[0.0,0.0], [0.05,1.0], [0.45,0.92], [1.0,0.0]]
+scale = [[0.0,0.23], [0.13,0.87], [0.65,1.0], [1.0,1.04]]
+
+[[emitter]]
+name = "Reflected heat"
+kind = "sprite"
+anchor = "metal"
+count = 17
+size = [0.22, 0.42]
+color = [1.46, 0.45, 0.035]
+opacity = 0.47
+blend = "add"
+offset = [-0.028, -0.031, 0.025]
+first = 15
+start = 0.18
+end = 2.98
+life = [0.51, 0.9]
+follow = true
+fade = [[0.0,0.0], [0.32,0.82], [0.65,1.0], [1.0,0.0]]
+scale = [[0.0,0.66], [0.57,1.0], [1.0,0.84]]

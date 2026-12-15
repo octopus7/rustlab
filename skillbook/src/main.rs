@@ -1,17 +1,6 @@
-mod actors;
-mod book;
-mod camera;
-mod capture;
-mod language;
-mod mesh;
-mod page;
-mod player;
-mod render;
-mod stage;
-
 use anyhow::{Context, Result, ensure};
-use camera::Camera;
 use clap::Parser;
+use skillbook::{Shot, book, camera::Camera, capture, language, player};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -88,12 +77,6 @@ struct Options {
     /// Start the viewer with playback paused.
     #[arg(long, conflicts_with = "capture")]
     paused: bool,
-}
-
-#[derive(Clone, Copy)]
-struct Shot {
-    time: f32,
-    camera: Camera,
 }
 
 impl Options {

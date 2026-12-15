@@ -4,6 +4,8 @@
 
 [Rust Lab](../README.ja.md) / **エフェクト 717 種類** · **開発者のおすすめ 138 種類** · Rust、wgpu、WGSL
 
+[General SFX](general/AUTHORING.md) では、スキルブックの木製人形に 16 種類の状態変化を適用できます。`cargo run --release --bin generalsfx` で起動し、別の項目を右クリックすると、そのエミッターを重ねられます。
+
 ![5×4 撮影モードの最初のページに並ぶ開発者おすすめの 20 種類](docs/images/showcase.webp)
 
 ## オフラインレンダラーで並行作業を進める

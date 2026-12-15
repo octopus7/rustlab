@@ -825,7 +825,7 @@ pub fn run(book: Book, skill: Arc<Skill>, shot: Shot, paused: bool) -> Result<()
     )
     .map_err(|e| anyhow::anyhow!("{e}"))
 }
-fn screenshot(
+pub fn screenshot(
     gpu: &RenderState,
     ctx: &egui::Context,
     output: egui::FullOutput,

@@ -1,0 +1,160 @@
+title = "Crystal Growth"
+description = "Amethyst clusters grow from seams of gold, catch the light and shed tiny gems."
+channels = "RG facet slopes / B growth bands / A gold seams"
+accent = [0.82, 0.53, 1.0]
+light = [0.10, 0.018, 0.19]
+atlas = [2, 2]
+curve = [[0.0,0.0], [0.16,0.0], [0.49,0.24], [0.64,0.27], [1.1,0.66], [1.24,0.70], [1.73,1.0], [2.71,1.0], [3.06,0.87], [3.63,0.2], [3.9,0.0], [4.0,0.0]]
+
+[[emitter]]
+name = "Amethyst crown"
+kind = "grow"
+anchor = "shoulder1"
+count = 4
+radius = 0.036
+size = [0.215, 0.39]
+color = [0.74, 0.135, 1.55]
+
+[[emitter]]
+name = "Violet twins"
+kind = "grow"
+anchor = "shoulder0"
+count = 3
+radius = 0.033
+size = [0.15, 0.275]
+color = [0.61, 0.083, 1.22]
+
+[[emitter]]
+name = "Rose quartz"
+kind = "grow"
+anchor = "chest"
+offset = [0.0, 0.15, 0.0]
+count = 4
+radius = 0.089
+size = [0.147, 0.239]
+color = [1.22, 0.31, 1.27]
+
+[[emitter]]
+name = "Amethyst cuff"
+kind = "grow"
+anchor = "arm1"
+count = 6
+radius = 0.031
+size = [0.085, 0.165]
+color = [0.69, 0.15, 1.43]
+
+[[emitter]]
+name = "Internal reflections"
+kind = "sprite"
+first = 3
+blend = "add"
+anchor = "shoulder1"
+count = 6
+offset = [-0.055, 0.06, 0.065]
+spread = [0.12, 0.1, 0.085]
+size = [0.22, 0.39]
+life = [0.45, 0.78]
+color = [0.93, 0.35, 1.28]
+opacity = 0.49
+follow = true
+start = 0.22
+end = 3.38
+scale = [[0.0,0.23], [0.44,1.0], [1.0,0.73]]
+
+[[emitter]]
+name = "Facet glints"
+kind = "sprite"
+first = 0
+blend = "add"
+anchor = "shoulder1"
+count = 8
+offset = [-0.102, 0.115, 0.12]
+spread = [0.198, 0.155, 0.168]
+size = [0.068, 0.179]
+life = [0.34, 0.81]
+color = [4.18, 2.87, 2.34]
+follow = true
+spin = 0.64
+start = 0.65
+end = 3.29
+fade = [[0.0,0.0], [0.24,0.11], [0.35,1.0], [0.5,0.51], [0.81,0.0], [1.0,0.0]]
+scale = [[0.0,0.02], [0.35,1.0], [0.54,0.65], [1.0,0.03]]
+
+[[emitter]]
+name = "Quartz flashes"
+kind = "sprite"
+first = 0
+blend = "add"
+anchor = "chest"
+count = 7
+offset = [-0.148, 0.17, 0.055]
+spread = [0.116, 0.134, 0.31]
+size = [0.073, 0.158]
+life = [0.39, 0.73]
+color = [3.72, 2.42, 4.44]
+follow = true
+spin = 0.85
+start = 0.83
+end = 3.35
+fade = [[0.0,0.0], [0.18,0.0], [0.32,1.0], [0.52,0.31], [0.8,0.0], [1.0,0.0]]
+scale = [[0.0,0.03], [0.33,1.0], [0.62,0.57], [1.0,0.07]]
+
+[[emitter]]
+name = "Gold inclusions"
+kind = "sprite"
+first = 2
+blend = "add"
+anchor = "chest"
+count = 46
+offset = [-0.075, 0.097, 0.08]
+spread = [0.26, 0.18, 0.36]
+velocity = [0.0, 0.285, 0.0]
+scatter = [0.26, 0.16, 0.28]
+gravity = 0.16
+size = [0.013, 0.047]
+life = [0.55, 1.12]
+color = [3.91, 2.01, 0.97]
+spin = 1.6
+start = 0.22
+end = 3.14
+scale = [[0.0,0.12], [0.34,1.0], [0.69,0.69], [1.0,0.02]]
+
+[[emitter]]
+name = "Floating seeds"
+kind = "sprite"
+first = 1
+anchor = "shoulder1"
+count = 14
+burst = true
+start = 0.76
+end = 1.85
+offset = [-0.064, 0.057, 0.071]
+spread = [0.19, 0.125, 0.15]
+velocity = [0.0, 0.36, 0.11]
+scatter = [0.52, 0.33, 0.56]
+gravity = -0.3
+size = [0.038, 0.091]
+life = [0.78, 1.39]
+color = [1.71, 1.27, 1.84]
+spin = 3.8
+scale = [[0.0,0.13], [0.33,1.0], [0.72,0.78], [1.0,0.02]]
+
+[[emitter]]
+name = "Cleaving shards"
+kind = "sprite"
+first = 1
+anchor = "chest"
+count = 37
+burst = true
+start = 2.68
+end = 3.19
+offset = [-0.08, 0.185, 0.068]
+spread = [0.24, 0.115, 0.35]
+velocity = [0.0, 0.35, 0.0]
+scatter = [0.93, 0.64, 1.01]
+gravity = -3.45
+size = [0.032, 0.111]
+life = [0.59, 1.12]
+color = [1.59, 1.23, 1.79]
+spin = 6.9
+scale = [[0.0,0.12], [0.16,1.0], [0.73,0.8], [1.0,0.13]]

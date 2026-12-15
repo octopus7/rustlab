@@ -1,0 +1,177 @@
+title = "Restore"
+description = "Golden sap seals the splits from foot to crown, revealing the original wood grain."
+channels = "R splits / G chipped edges / B wood fibers / A weathering"
+accent = [1.0, 0.80, 0.36]
+light = [0.026, 0.015, 0.003]
+atlas = [2, 2]
+curve = [[0,0], [0.08,0], [0.43,1], [2.63,1], [3.05,0.79], [3.75,0], [4,0]]
+
+# The two planted feet kindle first. The streams follow the rising front.
+[[emitter]]
+name = "First root"
+kind = "sprite"
+anchor = "foot0"
+first = 0
+count = 21
+size = [0.050, 0.119]
+color = [3.8, 1.93, 0.44]
+blend = "add"
+life = [0.54, 0.89]
+offset = [-0.047, 0.04, 0.036]
+spread = [0.18, 0.025, 0.14]
+velocity = [0.13, 0.94, 0.12]
+scatter = [0.12, 0.24, 0.13]
+gravity = 0.25
+aspect = 0.66
+spin = 0.72
+start = 0.48
+end = 0.92
+burst = true
+scale = [[0,0.50], [0.32,1], [0.78,0.78], [1,0.14]]
+
+[[emitter]]
+name = "Second root"
+kind = "sprite"
+anchor = "foot1"
+first = 0
+count = 21
+size = [0.050, 0.119]
+color = [3.8, 1.93, 0.44]
+blend = "add"
+life = [0.54, 0.89]
+offset = [-0.045, 0.04, 0.037]
+spread = [0.18, 0.025, 0.14]
+velocity = [-0.32, 0.94, -0.10]
+scatter = [0.12, 0.24, 0.13]
+gravity = 0.25
+aspect = 0.66
+spin = 0.72
+start = 0.53
+end = 0.98
+burst = true
+scale = [[0,0.50], [0.32,1], [0.78,0.78], [1,0.14]]
+
+# Opposing streams converge just in front of the chest rosette.
+[[emitter]]
+name = "Gather from left"
+kind = "sprite"
+anchor = "chest"
+first = 0
+count = 31
+size = [0.046, 0.134]
+color = [3.8, 2.02, 0.61]
+blend = "add"
+life = [0.84, 0.95]
+offset = [-0.62, -0.39, -0.35]
+spread = [0.101, 0.105, 0.10]
+velocity = [0.56, 1.02, 0.54]
+scatter = [0.042, 0.075, 0.043]
+gravity = -0.68
+start = 0.84
+end = 1.79
+burst = true
+follow = true
+fade = [[0,0], [0.24,0.60], [0.82,1], [1,0]]
+scale = [[0,0.36], [0.5,0.89], [0.87,1.1], [1,0.28]]
+
+[[emitter]]
+name = "Gather from right"
+kind = "sprite"
+anchor = "chest"
+first = 0
+count = 31
+size = [0.046, 0.134]
+color = [3.8, 2.02, 0.61]
+blend = "add"
+life = [0.84, 0.95]
+offset = [0.32, -0.39, 0.56]
+spread = [0.101, 0.105, 0.10]
+velocity = [-0.50, 1.02, -0.49]
+scatter = [0.042, 0.075, 0.043]
+gravity = -0.68
+start = 0.84
+end = 1.79
+burst = true
+follow = true
+fade = [[0,0], [0.24,0.60], [0.82,1], [1,0]]
+scale = [[0,0.36], [0.5,0.89], [0.87,1.1], [1,0.28]]
+
+[[emitter]]
+name = "Bloom behind the heart"
+kind = "sprite"
+anchor = "chest"
+first = 3
+count = 1
+size = [1.27, 1.27]
+color = [1.84, 1.16, 0.39]
+blend = "add"
+life = [1.81, 1.81]
+offset = [0.22, 0.17, -0.22]
+spin = 0.65
+start = 1.05
+end = 1.06
+burst = true
+follow = true
+fade = [[0,0], [0.32,0.45], [0.54,1], [0.70,0.56], [1,0]]
+scale = [[0,0.30], [0.35,0.83], [0.57,1], [1,1.17]]
+
+[[emitter]]
+name = "Fresh growth"
+kind = "sprite"
+anchor = "hip"
+first = 2
+count = 17
+size = [0.068, 0.139]
+color = [1.41, 2.26, 1.17]
+blend = "add"
+life = [0.95, 1.54]
+offset = [-0.045, -0.13, 0.033]
+spread = [0.38, 0.19, 0.32]
+velocity = [0.0, 0.61, 0.0]
+scatter = [0.18, 0.18, 0.16]
+gravity = 0.32
+spin = 3.4
+start = 1.08
+end = 2.19
+burst = true
+scale = [[0,0.16], [0.32,1], [0.66,0.87], [1,0.08]]
+
+[[emitter]]
+name = "Polished flecks"
+kind = "sprite"
+anchor = "body"
+first = 1
+count = 47
+size = [0.071, 0.19]
+color = [4.3, 2.87, 0.99]
+blend = "add"
+life = [0.27, 0.59]
+offset = [-0.035, 0.012, 0.044]
+velocity = [0.0, 0.19, 0.0]
+scatter = [0.12, 0.098, 0.10]
+spin = 1.3
+start = 1.39
+end = 2.98
+burst = true
+follow = true
+scale = [[0,0.04], [0.31,1], [0.58,0.51], [1,0.03]]
+
+[[emitter]]
+name = "Crown"
+kind = "sprite"
+anchor = "head"
+first = 1
+count = 9
+size = [0.089, 0.223]
+color = [4.7, 3.21, 1.41]
+blend = "add"
+life = [0.47, 0.86]
+offset = [-0.052, 0.07, 0.07]
+spread = [0.17, 0.11, 0.18]
+velocity = [0.0, 0.40, 0.0]
+scatter = [0.19, 0.14, 0.16]
+spin = 1.7
+start = 2.19
+end = 2.62
+burst = true
+scale = [[0,0.11], [0.36,1], [1,0.04]]

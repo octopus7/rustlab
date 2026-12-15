@@ -293,6 +293,9 @@ impl Skill {
     pub fn shader(&self) -> String {
         [
             include_str!("scene.wgsl"),
+            "fn skill_offset(i:Vary)->vec3f {return vec3f(0.);}
+             fn skill_contact(p:vec3f)->f32 {return 1.;}
+             fn skill_reflection(i:Vary,c:vec3f)->vec3f {return c;}",
             &self.sources[2],
             &self.sources[3],
             &self.sources[4],

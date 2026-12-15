@@ -4,6 +4,8 @@
 
 [Rust Lab](../README.md) / **717 effects** · **138 developer picks** · Rust, wgpu and WGSL
 
+[General SFX](general/AUTHORING.md) previews 16 material and particle effects on the Skillbook rig. Run `cargo run --release --bin generalsfx` and right-click a second component to add its emitters.
+
 ![The first 20 developer picks in the 5×4 filming grid, from Candle to Clover Cure](docs/images/showcase.webp)
 
 ## Parallel work starts with offline rendering

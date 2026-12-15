@@ -77,7 +77,7 @@ struct Vary {
     return g.daylight*(mat4x4f(v.m0,v.m1,v.m2,v.m3)*vec4f(v.pos,1.));
 }
 
-@vertex fn object_vs(v:Solid)->Vary {
+fn world_vertex(v:Solid)->Vary {
     if v.paint.w>9.5 {
         let h=skill_geo(v.pos,v.normal.x);
         return Vary(g.view*vec4f(h.p,1.),h.p,h.normal,h.data,vec4f(h.pigment,10.+h.kind));
@@ -85,7 +85,13 @@ struct Vary {
     let p=mat4x4f(v.m0,v.m1,v.m2,v.m3)*vec4f(v.pos,1.);
     let scale=vec3f(length(v.m0.xyz),length(v.m1.xyz),length(v.m2.xyz));
     let n=normalize(mat3x3f(v.m0.xyz,v.m1.xyz,v.m2.xyz)*(v.normal/(scale*scale)));
-    return Vary(g.view*p,p.xyz,n,v.pos*scale,v.paint);
+    var i=Vary(g.view*p,p.xyz,n,v.pos*scale,v.paint);
+    i.p+=skill_offset(i);
+    i.clip=g.view*vec4f(i.p,1.);
+    return i;
+}
+@vertex fn object_vs(v:Solid)->Vary {
+    return world_vertex(v);
 }
 
 @vertex fn mirror_vs(v:Solid)->Vary {
@@ -93,9 +99,10 @@ struct Vary {
         let h=skill_geo(v.pos,v.normal.x);
         return Vary(g.view*vec4f(h.p.x,-h.p.y,h.p.z,1.),h.p,h.normal,h.data,vec4f(h.pigment,10.+h.kind));
     }
-    let p=mat4x4f(v.m0,v.m1,v.m2,v.m3)*vec4f(v.pos,1.);
-    let n=normalize(mat3x3f(v.m0.xyz,v.m1.xyz,v.m2.xyz)*v.normal);
-    return Vary(g.view*(p*vec4f(1.,-1.,1.,1.)),p.xyz,n,v.pos,v.paint);
+    var o=world_vertex(v);
+    o.clip=g.view*vec4f(o.p.x,-o.p.y,o.p.z,1.);
+    o.n=normalize(mat3x3f(v.m0.xyz,v.m1.xyz,v.m2.xyz)*v.normal);
+    return o;
 }
 @fragment fn mirror_fs(i:Vary)->@location(0) vec4f {
     if i.p.y<=0.0001 || dot(i.p.xz,i.p.xz)>12.25 {discard;}
@@ -108,7 +115,7 @@ struct Vary {
         light+=l.power.xyz/(d2+sqr(l.position.w))*saturate(dot(n,delta)*inverseSqrt(d2));
     }
     let c=select(i.paint.rgb*light,i.paint.rgb,i.paint.w==3.);
-    return vec4f(c,1.);
+    return vec4f(skill_reflection(i,c),1.);
 }
 fn reflection(p:vec3f,grain:f32)->vec3f {
     let proj=g.view*vec4f(p,1.);
@@ -197,7 +204,7 @@ fn ambient_visibility(p:vec3f,n:vec3f)->f32 {
             let u=s.xyz-p;
             let inv=inverseSqrt(dot(u,u)+0.00012);
             let w=min(1.,sqr(s.w*inv));
-            occ+=w*saturate(dot(n,u)*inv+0.14)*smoothstep(1.5,5.,inv);
+            occ+=w*saturate(dot(n,u)*inv+0.14)*smoothstep(1.5,5.,inv)*skill_contact(s.xyz);
         }
     }
     return exp(-1.3*occ);
@@ -219,7 +226,7 @@ fn spell_visibility(p:vec3f,source:vec4f)->f32 {
         let spread=0.013+source.w*along/(len+0.001);
         let coverage=1.-smoothstep(s.w-spread,s.w+spread,off);
         let penumbra=saturate(s.w/(spread+0.001));
-        transmittance=min(transmittance,1.-coverage*penumbra*0.88);
+        transmittance=min(transmittance,1.-coverage*penumbra*0.88*skill_contact(s.xyz));
     }
     return transmittance;
 }

@@ -1,0 +1,368 @@
+title = "Dissolve"
+description = "A white-gold edge climbs the figure, shedding chips that cool to violet and drift away."
+channels = "R erosion / G seams / B chip ID / A grit"
+accent = [1.0, 0.56, 0.31]
+light = [0.09, 0.023, 0.083]
+atlas = [4, 2]
+# Wind up, sweep from the forward foot to the crown, hold the empty space,
+# then pull the cut back for the next preview.
+curve = [[0,0], [0.18,0], [0.44,0.29], [0.59,0.355], [1.10,0.50], [1.55,0.625], [2.05,0.77], [2.55,0.905], [2.84,1], [3.21,1], [3.44,0.86], [3.74,0.33], [3.88,0], [4,0]]
+
+# The plane reaches the nearer toe first. Both sets of fragments leave
+# their birth position behind as the target moves.
+[[emitter]]
+name = "Leading toe"
+kind = "sprite"
+anchor = "foot0"
+count = 35
+size = [0.028,0.077]
+color = [4.2,2.7,2.9]
+blend = "add"
+frames = 4
+burst = true
+start = 0.47
+end = 0.79
+offset = [-0.04,0.085,0.0]
+spread = [0.11,0.062,0.057]
+velocity = [0.27,0.37,0.05]
+scatter = [0.44,0.26,0.42]
+gravity = 0.27
+spin = 8.2
+life = [0.43,0.88]
+scale = [[0,0.76],[0.16,1],[0.76,0.69],[1,0.04]]
+
+[[emitter]]
+name = "Trailing heel"
+kind = "sprite"
+anchor = "foot1"
+count = 30
+size = [0.022,0.075]
+color = [3.7,2.25,2.9]
+blend = "add"
+frames = 4
+burst = true
+start = 0.68
+end = 0.98
+offset = [0.0,0.09,0.0]
+spread = [0.094,0.074,0.08]
+velocity = [0.35,0.29,0.1]
+scatter = [0.31,0.23,0.34]
+gravity = 0.37
+spin = 7.3
+life = [0.48,0.96]
+scale = [[0,0.74],[0.21,1],[0.76,0.69],[1,0.03]]
+
+[[emitter]]
+name = "Shin flecks"
+kind = "sprite"
+anchor = "knee0"
+count = 54
+size = [0.024,0.091]
+color = [4.5,2.3,2.5]
+first = 4
+blend = "add"
+burst = true
+start = 0.77
+end = 1.23
+offset = [0.0,-0.116,0.0]
+spread = [0.115,0.19,0.07]
+velocity = [0.31,0.21,0.04]
+scatter = [0.62,0.37,0.47]
+gravity = 0.48
+spin = 5.0
+life = [0.46,1.17]
+scale = [[0,0.56],[0.14,1],[0.6,0.61],[1,0.08]]
+
+[[emitter]]
+name = "Back leg sparks"
+kind = "sprite"
+anchor = "knee1"
+count = 43
+size = [0.033,0.095]
+color = [3.8,1.6,2.8]
+first = 4
+blend = "add"
+burst = true
+start = 0.97
+end = 1.41
+offset = [0.015,-0.04,0.0]
+spread = [0.076,0.17,0.08]
+velocity = [0.31,0.24,0.12]
+scatter = [0.48,0.33,0.47]
+gravity = 0.44
+spin = 6.4
+life = [0.45,0.99]
+scale = [[0,0.68],[0.12,1],[0.6,0.68],[1,0.06]]
+
+[[emitter]]
+name = "Sheared thigh plates"
+kind = "sprite"
+anchor = "hip"
+count = 68
+size = [0.022,0.087]
+color = [3.1,1.86,3.15]
+frames = 4
+blend = "add"
+burst = true
+start = 1.22
+end = 1.72
+offset = [-0.043,-0.145,0.0]
+spread = [0.14,0.19,0.175]
+velocity = [0.27,0.23,0.04]
+scatter = [0.51,0.44,0.53]
+gravity = 0.2
+spin = 10.1
+life = [0.37,0.94]
+scale = [[0,0.66],[0.12,1],[0.62,0.8],[1,0.1]]
+
+[[emitter]]
+name = "Waist afterglow"
+kind = "sprite"
+anchor = "hip"
+count = 12
+size = [0.25,0.49]
+color = [0.83,0.19,1.73]
+opacity = 0.44
+first = 7
+blend = "add"
+burst = true
+start = 1.31
+end = 1.81
+offset = [0.0,-0.09,0.0]
+spread = [0.12,0.125,0.15]
+velocity = [0.32,0.14,0.05]
+scatter = [0.26,0.25,0.28]
+gravity = 0.21
+spin = 1.3
+life = [0.57,0.88]
+fade = [[0,0],[0.15,1],[0.47,0.52],[1,0]]
+scale = [[0,0.36],[0.41,1.04],[1,1.63]]
+
+[[emitter]]
+name = "Falling lacquer"
+kind = "mesh"
+anchor = "hip"
+count = 27
+size = [0.021,0.07]
+color = [0.44,0.072,0.43]
+burst = true
+start = 1.36
+end = 1.83
+offset = [0.0,-0.06,0.0]
+spread = [0.14,0.21,0.16]
+velocity = [0.33,0.18,0.07]
+scatter = [0.54,0.37,0.56]
+gravity = -1.62
+spin = 10.3
+life = [0.46,0.92]
+scale = [[0,0.82],[0.12,1],[0.53,0.82],[1,0.03]]
+
+[[emitter]]
+name = "Leading hand"
+kind = "sprite"
+anchor = "palm0"
+count = 24
+size = [0.021,0.073]
+color = [3.41,1.99,2.55]
+frames = 4
+blend = "add"
+burst = true
+start = 1.56
+end = 1.99
+spread = [0.064,0.09,0.063]
+velocity = [0.05,0.32,0.05]
+scatter = [0.5,0.38,0.42]
+gravity = 0.24
+spin = 8.1
+life = [0.38,0.82]
+scale = [[0,0.58],[0.12,1],[0.76,0.64],[1,0.08]]
+
+[[emitter]]
+name = "Trailing hand"
+kind = "sprite"
+anchor = "palm1"
+count = 24
+size = [0.019,0.078]
+color = [3.3,1.92,2.64]
+frames = 4
+blend = "add"
+burst = true
+start = 1.72
+end = 2.13
+spread = [0.062,0.075,0.068]
+velocity = [0.27,0.33,0.13]
+scatter = [0.45,0.39,0.43]
+gravity = 0.17
+spin = 7.6
+life = [0.39,0.79]
+scale = [[0,0.58],[0.12,1],[0.76,0.64],[1,0.08]]
+
+[[emitter]]
+name = "Breastplate splinters"
+kind = "sprite"
+anchor = "chest"
+count = 88
+size = [0.023,0.081]
+color = [2.93,1.73,2.83]
+frames = 4
+blend = "add"
+burst = true
+start = 1.72
+end = 2.18
+offset = [0.0,0.127,0.0]
+spread = [0.143,0.202,0.21]
+velocity = [0.31,0.19,0.095]
+scatter = [0.68,0.49,0.5]
+gravity = 0.34
+spin = 9.8
+life = [0.32,0.93]
+scale = [[0,0.69],[0.16,1],[0.72,0.61],[1,0.07]]
+
+[[emitter]]
+name = "Chest pinlights"
+kind = "sprite"
+anchor = "chest"
+count = 96
+size = [0.033,0.079]
+color = [4.8,1.67,2.4]
+first = 4
+blend = "add"
+burst = true
+start = 1.65
+end = 2.22
+offset = [0.0,0.093,0.0]
+spread = [0.132,0.205,0.212]
+velocity = [0.34,0.27,0.16]
+scatter = [0.74,0.67,0.62]
+gravity = -0.26
+spin = 4.1
+life = [0.53,1.17]
+fade = [[0,0],[0.08,1],[0.38,0.77],[0.84,0.43],[1,0]]
+scale = [[0,0.54],[0.1,1],[0.78,0.6],[1,0.09]]
+
+[[emitter]]
+name = "Trailing light"
+kind = "sprite"
+anchor = "chest"
+count = 17
+size = [0.26,0.52]
+color = [1.08,0.19,1.37]
+opacity = 0.39
+first = 7
+blend = "add"
+burst = true
+start = 1.79
+end = 2.26
+offset = [0.0,0.15,0.0]
+spread = [0.12,0.165,0.2]
+velocity = [0.38,0.19,0.07]
+scatter = [0.28,0.28,0.25]
+gravity = 0.13
+spin = 1.94
+life = [0.65,0.99]
+fade = [[0,0],[0.16,1],[0.54,0.49],[1,0]]
+scale = [[0,0.41],[0.39,0.97],[1,1.66]]
+
+[[emitter]]
+name = "Shoulder dust"
+kind = "sprite"
+anchor = "shoulder0"
+count = 25
+size = [0.074,0.18]
+color = [2.76,1.21,2.73]
+first = 6
+blend = "add"
+burst = true
+start = 1.91
+end = 2.19
+spread = [0.078,0.073,0.092]
+velocity = [0.2,0.1,-0.12]
+scatter = [0.65,0.49,0.48]
+gravity = 0.35
+spin = 3.91
+life = [0.51,0.95]
+scale = [[0,0.34],[0.23,1],[0.77,0.74],[1,0.19]]
+
+[[emitter]]
+name = "Pauldron dust"
+kind = "sprite"
+anchor = "shoulder1"
+count = 26
+size = [0.072,0.19]
+color = [2.97,1.28,2.46]
+first = 6
+blend = "add"
+burst = true
+start = 1.98
+end = 2.26
+spread = [0.083,0.085,0.095]
+velocity = [0.37,0.13,0.25]
+scatter = [0.51,0.48,0.45]
+gravity = 0.34
+spin = 3.76
+life = [0.53,0.96]
+scale = [[0,0.34],[0.23,1],[0.77,0.74],[1,0.19]]
+
+[[emitter]]
+name = "Crown fracture"
+kind = "sprite"
+anchor = "head"
+count = 54
+size = [0.027,0.081]
+color = [3.05,1.88,2.83]
+frames = 4
+blend = "add"
+burst = true
+start = 2.22
+end = 2.66
+offset = [0.0,0.02,0.0]
+spread = [0.115,0.146,0.096]
+velocity = [0.38,0.13,0.14]
+scatter = [0.61,0.45,0.55]
+gravity = 0.46
+spin = 9.8
+life = [0.44,0.91]
+scale = [[0,0.52],[0.11,1],[0.76,0.72],[1,0.05]]
+
+[[emitter]]
+name = "Last glints"
+kind = "sprite"
+anchor = "head"
+count = 13
+size = [0.105,0.25]
+color = [3.46,1.47,1.68]
+first = 5
+blend = "add"
+burst = true
+start = 2.39
+end = 2.71
+offset = [-0.036,0.037,0.0]
+spread = [0.084,0.109,0.1]
+velocity = [0.28,0.13,0.15]
+scatter = [0.6,0.44,0.4]
+gravity = -0.24
+spin = 1.3
+life = [0.34,0.72]
+fade = [[0,0],[0.09,1],[0.28,0.66],[0.5,0.28],[0.63,0.57],[1,0]]
+scale = [[0,0.16],[0.18,1],[0.5,0.4],[0.63,0.56],[1,0.01]]
+
+[[emitter]]
+name = "Violet embers"
+kind = "sprite"
+anchor = "head"
+count = 75
+size = [0.029,0.092]
+color = [2.14,0.83,4.86]
+first = 4
+blend = "add"
+burst = true
+start = 2.3
+end = 2.7
+spread = [0.094,0.134,0.102]
+velocity = [0.42,0.17,0.14]
+scatter = [0.7,0.56,0.54]
+gravity = -0.48
+spin = 6.1
+life = [0.59,1.09]
+fade = [[0,0],[0.08,1],[0.42,0.81],[0.76,0.58],[1,0]]
+scale = [[0,0.55],[0.18,1],[0.71,0.72],[1,0.04]]

@@ -1,0 +1,254 @@
+title = "Electrify"
+description = "Blue-white arcs leap from joint to joint, shedding violet forks and sparks from the brass pins."
+channels = "R main channel / G forks / B corona / A pulse delay"
+accent = [0.49, 0.70, 1.0]
+light = [0.026, 0.059, 0.17]
+atlas = [4, 2]
+curve = [
+  [0.0, 0.0], [0.12, 0.0], [0.30, 0.32], [0.39, 0.24], [0.53, 1.0],
+  [0.72, 0.76], [1.04, 0.91], [1.24, 0.68], [1.36, 1.0], [1.89, 0.82],
+  [2.14, 0.97], [2.31, 0.56], [2.48, 1.0], [2.92, 0.83], [3.16, 0.52],
+  [3.26, 0.74], [3.45, 0.33], [3.79, 0.0], [4.0, 0.0],
+]
+
+# The nearby arm carries the thickest channel. Fine return strokes cross
+# the opposite arm and run down to the heel.
+[[emitter]]
+name = "Collar strike"
+kind = "arc"
+anchor = "chest"
+to = "shoulder1"
+offset = [-0.075, 0.044, 0.049]
+count = 1
+radius = 0.132
+size = [0.093, 0.114]
+color = [2.25, 4.23, 8.2]
+blend = "add"
+
+[[emitter]]
+name = "Shoulder bridge"
+kind = "arc"
+anchor = "shoulder1"
+to = "elbow1"
+offset = [-0.035, 0.0, 0.064]
+count = 1
+radius = 0.142
+size = [0.088, 0.101]
+color = [1.94, 4.7, 8.7]
+blend = "add"
+
+[[emitter]]
+name = "Wrist strike"
+kind = "arc"
+anchor = "elbow1"
+to = "palm1"
+offset = [-0.021, 0.0, 0.052]
+count = 1
+radius = 0.110
+size = [0.098, 0.116]
+color = [2.7, 5.8, 9.8]
+blend = "add"
+
+[[emitter]]
+name = "Crossed current"
+kind = "arc"
+anchor = "chest"
+to = "elbow0"
+offset = [-0.073, 0.041, -0.027]
+count = 1
+radius = 0.153
+size = [0.082, 0.102]
+color = [1.42, 0.85, 5.7]
+first = 1
+blend = "add"
+
+[[emitter]]
+name = "Leading arm"
+kind = "arc"
+anchor = "shoulder0"
+to = "palm0"
+offset = [-0.046, 0.03, -0.024]
+count = 1
+radius = 0.146
+size = [0.090, 0.109]
+color = [1.8, 3.52, 8.2]
+blend = "add"
+
+[[emitter]]
+name = "Rebound"
+kind = "arc"
+anchor = "palm0"
+to = "knee0"
+offset = [-0.036, 0.027, 0.03]
+count = 1
+radius = 0.142
+size = [0.087, 0.102]
+color = [1.24, 0.96, 4.1]
+first = 1
+blend = "add"
+start = 0.50
+end = 3.13
+
+[[emitter]]
+name = "Belt discharge"
+kind = "arc"
+anchor = "hip"
+to = "knee1"
+offset = [-0.038, 0.03, 0.083]
+count = 1
+radius = 0.145
+size = [0.076, 0.093]
+color = [1.15, 2.14, 6.0]
+first = 1
+blend = "add"
+
+[[emitter]]
+name = "Ground return"
+kind = "arc"
+anchor = "knee1"
+to = "foot1"
+offset = [-0.02, 0.026, 0.035]
+count = 1
+radius = 0.101
+size = [0.065, 0.082]
+color = [0.91, 1.14, 4.5]
+first = 1
+blend = "add"
+start = 0.55
+end = 3.21
+
+[[emitter]]
+name = "Crown fork"
+kind = "arc"
+anchor = "shoulder0"
+to = "head"
+offset = [-0.061, 0.023, -0.05]
+count = 1
+radius = 0.156
+size = [0.075, 0.091]
+color = [1.32, 0.81, 4.2]
+first = 1
+blend = "add"
+
+# Contact branches are attached to the moving brass and palm. The smaller
+# ejected particles below leave their birth positions in world space.
+[[emitter]]
+name = "Pin discharge"
+kind = "sprite"
+anchor = "metal"
+count = 14
+size = [0.125, 0.27]
+color = [1.22, 2.62, 5.4]
+blend = "add"
+first = 2
+frames = 3
+follow = true
+life = [0.19, 0.44]
+spin = 1.6
+fade = [[0.0,0.0], [0.07,0.97], [0.46,0.7], [0.68,0.33], [0.91,0.0], [1.0,0.0]]
+scale = [[0.0,0.6], [0.4,1.0], [1.0,1.21]]
+
+[[emitter]]
+name = "Palm branches"
+kind = "sprite"
+anchor = "palm1"
+offset = [-0.023, 0.0, 0.052]
+count = 3
+size = [0.22, 0.35]
+color = [2.02, 3.73, 8.2]
+blend = "add"
+first = 2
+frames = 3
+follow = true
+life = [0.22, 0.35]
+spin = 2.7
+fade = [[0.0,0.0], [0.06,1.0], [0.52,0.71], [0.89,0.0], [1.0,0.0]]
+
+[[emitter]]
+name = "Palm corona"
+kind = "sprite"
+anchor = "palm1"
+offset = [-0.023, 0.0, 0.052]
+count = 2
+size = [0.19, 0.26]
+color = [0.23, 0.62, 2.76]
+blend = "add"
+first = 7
+follow = true
+life = [0.28, 0.49]
+scale = [[0.0,0.56], [0.29,1.07], [1.0,0.72]]
+
+[[emitter]]
+name = "Brass glints"
+kind = "sprite"
+anchor = "metal"
+count = 16
+size = [0.078, 0.175]
+color = [3.45, 2.29, 0.83]
+blend = "add"
+first = 6
+follow = true
+life = [0.19, 0.51]
+spin = 1.15
+fade = [[0.0,0.0], [0.13,0.92], [0.39,0.37], [0.68,0.0], [1.0,0.0]]
+scale = [[0.0,0.73], [0.18,1.0], [0.72,0.3], [1.0,0.14]]
+
+[[emitter]]
+name = "Scattered charge"
+kind = "sprite"
+anchor = "body"
+count = 36
+size = [0.039, 0.096]
+aspect = 0.34
+color = [1.52, 3.75, 6.1]
+blend = "add"
+first = 5
+velocity = [0.0, 0.56, 0.0]
+scatter = [1.25, 1.23, 1.35]
+gravity = -2.8
+spin = 4.6
+life = [0.16, 0.49]
+start = 0.26
+end = 3.52
+fade = [[0.0,0.0], [0.085,1.0], [0.62,0.84], [1.0,0.0]]
+scale = [[0.0,0.81], [0.17,1.0], [1.0,0.3]]
+
+[[emitter]]
+name = "First strike"
+kind = "sprite"
+anchor = "palm0"
+count = 19
+size = [0.043, 0.11]
+aspect = 0.32
+color = [5.7, 2.55, 0.71]
+first = 5
+blend = "add"
+burst = true
+start = 0.47
+end = 0.55
+life = [0.17, 0.42]
+velocity = [-0.53, 0.6, 0.0]
+scatter = [1.21, 1.55, 1.42]
+gravity = -4.6
+spin = 4.7
+scale = [[0.0,1.12], [1.0,0.16]]
+
+[[emitter]]
+name = "Return strike"
+kind = "sprite"
+anchor = "palm1"
+count = 26
+size = [0.039, 0.12]
+aspect = 0.33
+color = [5.3, 2.41, 0.76]
+first = 5
+blend = "add"
+burst = true
+start = 2.41
+end = 2.53
+life = [0.17, 0.43]
+velocity = [-0.14, 0.45, 0.48]
+scatter = [1.22, 1.8, 1.27]
+gravity = -5.0
+spin = 6.2
+scale = [[0.0,1.08], [1.0,0.12]]

@@ -888,6 +888,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "glam"
+version = "0.33.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37bfe73dc8ec21f54d181e5a60554327ec3f1c600c455a75ccbfc65d2106a6c4"
+dependencies = [
+ "bytemuck",
+]
+
+[[package]]
 name = "glifo"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2173,11 +2182,15 @@ name = "sfxlab"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bytemuck",
  "clap",
  "eframe",
+ "glam",
  "image",
+ "naga",
  "pollster",
  "serde",
+ "skillbook",
  "toml",
 ]
 
@@ -2207,6 +2220,22 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "skillbook"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "clap",
+ "eframe",
+ "glam",
+ "image",
+ "pollster",
+ "serde",
+ "toml",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "skrifa"

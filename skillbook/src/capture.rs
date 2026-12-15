@@ -9,7 +9,7 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-pub(super) fn reserve(out: &Path) -> Result<PathBuf> {
+pub fn reserve(out: &Path) -> Result<PathBuf> {
     fs::create_dir_all(out)?;
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
     for i in 0.. {
@@ -85,13 +85,13 @@ pub fn run(
     Ok(dir)
 }
 
-pub(super) struct Readback {
+pub struct Readback {
     staging: gpu::Buffer,
     image: image::RgbaImage,
     stride: u32,
 }
 impl Readback {
-    pub(super) fn new(device: &gpu::Device, [width, height]: [u32; 2]) -> Self {
+    pub fn new(device: &gpu::Device, [width, height]: [u32; 2]) -> Self {
         let stride = (width * 4).next_multiple_of(gpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let staging = device.create_buffer(&gpu::BufferDescriptor {
             label: Some("Readback"),
@@ -105,7 +105,7 @@ impl Readback {
             stride,
         }
     }
-    pub(super) fn read(
+    pub fn read(
         &mut self,
         device: &gpu::Device,
         queue: &gpu::Queue,
@@ -132,9 +132,9 @@ impl Readback {
             });
         device.poll(gpu::PollType::Wait {
             submission_index: Some(submitted),
-            timeout: None,
+            timeout: Some(std::time::Duration::from_secs(45)),
         })?;
-        rx.recv()??;
+        rx.recv_timeout(std::time::Duration::from_secs(5))??;
         {
             let data = self.staging.slice(..).get_mapped_range()?;
             for (row, src) in self

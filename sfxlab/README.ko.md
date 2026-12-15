@@ -4,6 +4,8 @@
 
 [Rust Lab](../README.ko.md) / **이펙트 717종** · **개발자 추천 138종** · Rust, wgpu, WGSL
 
+[General SFX](general/README.ko.md)에서 스킬북 목각인형에 상태 변화 16종을 적용하고 텍스처, 메시, 이미터를 조합할 수 있다. `cargo run --release --bin generalsfx`로 실행한다.
+
 ![5×4 촬영 모드 첫 페이지에 표시된 개발자 추천 이펙트 20종](docs/images/showcase.webp)
 
 ## 오프라인 렌더러로 병렬 작업하기

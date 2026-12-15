@@ -1,6 +1,6 @@
 use crate::{
     actors::Pose,
-    book::{Skill, hash, sample},
+    book::{Cast, Skill, hash, sample},
     camera::Camera,
     mesh::{Frame, Instance, Library, Shape, Solids, Surface as Paint, Vertex},
     stage,
@@ -12,10 +12,10 @@ use glam::{Mat4, Vec3, Vec4, vec3};
 use std::ops::Range;
 use std::sync::Arc;
 
-const HDR: gpu::TextureFormat = gpu::TextureFormat::Rgba16Float;
+pub const HDR: gpu::TextureFormat = gpu::TextureFormat::Rgba16Float;
 const DISPLAY: gpu::TextureFormat = gpu::TextureFormat::Rgba8Unorm;
-const DEPTH: gpu::TextureFormat = gpu::TextureFormat::Depth32Float;
-const AA: u32 = 4;
+pub const DEPTH: gpu::TextureFormat = gpu::TextureFormat::Depth32Float;
+pub const AA: u32 = 4;
 const SHADOW: u32 = 2048;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -93,6 +93,7 @@ fn noise(device: &gpu::Device, queue: &gpu::Queue) -> gpu::TextureView {
 #[derive(Clone, Copy, PartialEq)]
 enum Pass {
     Shadow,
+    MaskedShadow,
     Sky,
     Model,
     Magic,
@@ -125,6 +126,7 @@ fn pipeline(device: &gpu::Device, shader: &gpu::ShaderModule, pass: Pass) -> gpu
     .map(Some);
     let (vs, fs, layouts) = match pass {
         Shadow => ("shadow_vs", "", solid.as_slice()),
+        MaskedShadow => ("mask_vs", "mask_fs", solid.as_slice()),
         Model => ("object_vs", "object_fs", solid.as_slice()),
         Mirror => ("mirror_vs", "mirror_fs", solid.as_slice()),
         Glint => ("glint_vs", "fx_fs", particles.as_slice()),
@@ -172,23 +174,23 @@ fn pipeline(device: &gpu::Device, shader: &gpu::ShaderModule, pass: Pass) -> gpu
             module: shader,
             entry_point: Some(fs),
             compilation_options: Default::default(),
-            targets: &targets,
+            targets: if pass == MaskedShadow { &[] } else { &targets },
         }),
         primitive: gpu::PrimitiveState {
             cull_mode: match pass {
                 Mirror => Some(gpu::Face::Front),
-                Shadow | Model => Some(gpu::Face::Back),
+                Shadow | MaskedShadow | Model => Some(gpu::Face::Back),
                 _ => None,
             },
             ..Default::default()
         },
-        depth_stencil: (msaa || matches!(pass, Shadow | Mirror | Glint)).then_some(
+        depth_stencil: (msaa || matches!(pass, Shadow | MaskedShadow | Mirror | Glint)).then_some(
             gpu::DepthStencilState {
                 format: DEPTH,
-                depth_write_enabled: Some(matches!(pass, Shadow | Model | Mirror)),
+                depth_write_enabled: Some(matches!(pass, Shadow | MaskedShadow | Model | Mirror)),
                 depth_compare: Some(gpu::CompareFunction::LessEqual),
                 stencil: Default::default(),
-                bias: if pass == Shadow {
+                bias: if matches!(pass, Shadow | MaskedShadow) {
                     gpu::DepthBiasState {
                         constant: 2,
                         slope_scale: 1.5,
@@ -378,7 +380,49 @@ fn linear_sampler(device: &gpu::Device, repeat: bool, shadow: bool) -> gpu::Samp
     })
 }
 
-pub struct Renderer {
+/// Inputs for a stage performance. A texture-backed material can supply a
+/// masked shadow pass and its own controls without using the skill catalog.
+pub trait Performance {
+    fn motion(&self) -> &Cast;
+    fn target_time(&self, t: f32) -> f32 {
+        t
+    }
+    fn duration(&self) -> f32;
+    fn track(&self) -> &[[f32; 6]];
+    fn shader(&self) -> String;
+    fn surfaces(&self) -> &[[u32; 4]] {
+        &[]
+    }
+    fn effects(&self) -> &[[u32; 4]] {
+        &[]
+    }
+    fn material(&self) -> Option<(&gpu::TextureView, &gpu::Buffer)> {
+        None
+    }
+}
+
+impl Performance for Skill {
+    fn motion(&self) -> &Cast {
+        &self.motion
+    }
+    fn duration(&self) -> f32 {
+        self.page.duration
+    }
+    fn track(&self) -> &[[f32; 6]] {
+        &self.page.camera
+    }
+    fn shader(&self) -> String {
+        self.shader()
+    }
+    fn surfaces(&self) -> &[[u32; 4]] {
+        &self.page.surfaces
+    }
+    fn effects(&self) -> &[[u32; 4]] {
+        &self.page.effects
+    }
+}
+
+pub struct Renderer<S = Skill> {
     pub icon: gpu::Texture,
     uniform: gpu::Buffer,
     depth: gpu::TextureView,
@@ -398,7 +442,7 @@ pub struct Renderer {
     particles: gpu::Buffer,
     solids: Solids,
     fx_count: u32,
-    pub skill: Arc<Skill>,
+    pub skill: Arc<S>,
     packed: Vec<Instance>,
 }
 
@@ -420,12 +464,12 @@ fn upload(device: &gpu::Device, queue: &gpu::Queue, dst: &mut gpu::Buffer, data:
     }
 }
 
-impl Renderer {
+impl<S: Performance> Renderer<S> {
     pub fn new(
         device: &gpu::Device,
         queue: &gpu::Queue,
         size: [u32; 2],
-        skill: Arc<Skill>,
+        skill: Arc<S>,
     ) -> Result<Self> {
         use gpu::BindingResource::{Sampler, TextureView as View};
         let scope = device.push_error_scope(gpu::ErrorFilter::Validation);
@@ -449,20 +493,45 @@ impl Renderer {
         let grain = noise(device, queue);
         let cmp = linear_sampler(device, false, true);
         let repeat = linear_sampler(device, true, false);
+        let material = skill.material();
         let make = |kind: Pass| {
             let pipeline = pipeline(device, &scene, kind);
             let group = match kind {
-                Pass::Model => bind(
-                    device,
-                    &pipeline,
-                    [
-                        uniform.as_entire_binding(),
-                        View(&depth),
-                        Sampler(&cmp),
-                        View(&grain),
-                        Sampler(&repeat),
-                    ],
-                ),
+                Pass::Model | Pass::MaskedShadow | Pass::Mirror => {
+                    let mut entries = vec![gpu::BindGroupEntry {
+                        binding: 0,
+                        resource: uniform.as_entire_binding(),
+                    }];
+                    if kind == Pass::Model {
+                        for (index, resource) in
+                            [View(&depth), Sampler(&cmp), View(&grain), Sampler(&repeat)]
+                                .into_iter()
+                                .enumerate()
+                        {
+                            entries.push(gpu::BindGroupEntry {
+                                binding: 1 + index as u32,
+                                resource,
+                            });
+                        }
+                    }
+                    if let Some((map, control)) = material {
+                        for (index, resource) in
+                            [View(map), Sampler(&repeat), control.as_entire_binding()]
+                                .into_iter()
+                                .enumerate()
+                        {
+                            entries.push(gpu::BindGroupEntry {
+                                binding: 5 + index as u32,
+                                resource,
+                            });
+                        }
+                    }
+                    device.create_bind_group(&gpu::BindGroupDescriptor {
+                        label: None,
+                        layout: &pipeline.get_bind_group_layout(0),
+                        entries: &entries,
+                    })
+                }
                 Pass::Sky => {
                     let entries = [
                         gpu::BindGroupEntry {
@@ -489,7 +558,11 @@ impl Renderer {
             Program { pipeline, group }
         };
         let emblem = pipeline(device, &scene, Pass::Emblem);
-        let shadow = make(Pass::Shadow);
+        let shadow = make(if material.is_some() {
+            Pass::MaskedShadow
+        } else {
+            Pass::Shadow
+        });
         let sky = make(Pass::Sky);
         let objects = make(Pass::Model);
         let magic = make(Pass::Magic);
@@ -526,7 +599,7 @@ impl Renderer {
         }
         queue.submit([encoder.finish()]);
         let mut library = Library::new();
-        library.grids(&skill.page.surfaces);
+        library.grids(skill.surfaces());
         let vertices = device.create_buffer_init(&gpu::util::BufferInitDescriptor {
             label: Some("Turned solids"),
             contents: bytemuck::cast_slice(&library.vertices),
@@ -539,7 +612,7 @@ impl Renderer {
         });
         let instances = dynamic_buffer(device, 128 * 1024);
         let mut sprites = Vec::new();
-        for &[kind, copies, cols, rows] in &skill.page.effects {
+        for &[kind, copies, cols, rows] in skill.effects() {
             for copy in 0..copies {
                 for y in 0..rows {
                     for x in 0..cols {
@@ -603,17 +676,19 @@ impl Renderer {
     }
 
     fn prepare(&mut self, device: &gpu::Device, queue: &gpu::Queue, t: f32, camera: Camera) {
-        let duration = self.skill.page.duration;
+        let duration = self.skill.duration();
         let t = t.rem_euclid(duration);
         let [width, height] = self.size();
-        let caster = Pose::new(t, true, &self.skill.motion.caster, duration);
-        let enemy = Pose::new(t, false, &self.skill.motion.target, duration);
+        let caster = Pose::new(t, true, &self.skill.motion().caster, duration);
+        let enemy = Pose::new(
+            self.skill.target_time(t),
+            false,
+            &self.skill.motion().target,
+            duration,
+        );
         let view = camera.view(
             width as f32 / height as f32,
-            sample(
-                &self.skill.page.camera,
-                if camera.fixed_camera { 0. } else { t },
-            ),
+            sample(self.skill.track(), if camera.fixed_camera { 0. } else { t }),
         );
         self.solids.reset();
         stage::draw(&mut self.solids, t / duration);
@@ -715,6 +790,19 @@ impl Renderer {
         t: f32,
         camera: Camera,
     ) {
+        self.draw_with(device, queue, encoder, t, camera, |_| {});
+    }
+
+    /// Additional geometry shares the figures' depth, multisampling and bloom.
+    pub fn draw_with(
+        &mut self,
+        device: &gpu::Device,
+        queue: &gpu::Queue,
+        encoder: &mut gpu::CommandEncoder,
+        t: f32,
+        camera: Camera,
+        overlay: impl FnOnce(&mut gpu::RenderPass<'_>),
+    ) {
         self.prepare(device, queue, t, camera);
         {
             let mut pass = encoder.begin_render_pass(&gpu::RenderPassDescriptor {
@@ -794,6 +882,7 @@ impl Renderer {
                 pass.set_vertex_buffer(0, self.particles.slice(..));
                 pass.draw(0..self.fx_count, 0..1);
             }
+            overlay(&mut pass);
         }
         self.surface.postprocess(encoder, &self.bloom);
     }
