@@ -42,8 +42,11 @@ private:
     int32 CaptureFps = 60;
     int32 FrameCount = 300;
     int32 StartFrame = 0;
+    int32 CaptureWidth = 1280;
+    int32 CaptureHeight = 720;
     int32 Frame = 0;
     int32 Warmup = 12;
     bool bPending = false;
     bool bBirdView = false;
+    bool bCutToBird = false;
 };

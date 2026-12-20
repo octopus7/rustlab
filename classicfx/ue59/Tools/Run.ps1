@@ -1,11 +1,13 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Import','Stage','Preview','Record')] [string] $Mode = 'Import',
+    [ValidateSet('Import','Stage','Preview','Record','Frames')] [string] $Mode = 'Import',
     [string] $Engine = "$env:ProgramFiles\Epic Games\UE_5.9",
     [string] $BakeRoot = "$PSScriptRoot\..\Bake",
     [string] $CaptureRoot = "$PSScriptRoot\..\..\captures\ue59",
-    [ValidateSet('Eye','Bird')] [string] $View = 'Eye',
+    [ValidateSet('Eye','Bird','Cut')] [string] $View = 'Eye',
     [ValidateRange(0,299)] [int] $StartFrame = 0,
+    [ValidateRange(1,300)] [int] $FrameCount = 300,
+    [switch] $UHD,
     [switch] $NoDistortion
 )
 $ErrorActionPreference = 'Stop'
@@ -29,9 +31,11 @@ if ($generate) {
 } else {
     if (!(Test-Path -LiteralPath "$dir\Content\ClassicFX\Maps\Showcase.umap")) { throw 'Import the showcase first.' }
     $output = [IO.Directory]::CreateDirectory("$CaptureRoot\$View-$stamp").FullName
-    $count = if ($Mode -eq 'Record') { 300 } else { 1 }
+    $count = if ($Mode -eq 'Preview') { 1 } else { $FrameCount }
+    $width = if ($UHD) { 3840 } else { 1280 }
+    $height = if ($UHD) { 2160 } else { 720 }
     $arguments += @('/Game/ClassicFX/Maps/Showcase', '-game', '-windowed', '-ForceRes',
-        '-ResX=1280', '-ResY=720', '-NoScreenMessages', '-NoTextureStreaming',
+        "-ResX=$width", "-ResY=$height", '-NoScreenMessages', '-NoTextureStreaming',
         ('-ClassicFXCapture="' + $output + '"'), "-ClassicFXFrames=$count", '-ClassicFXFps=60',
         "-ClassicFXStartFrame=$StartFrame", "-ClassicFXView=$View", '-ExecCmds="r.ScreenshotDelegate 1"')
     if ($NoDistortion) { $arguments += '-ClassicFXNoDistortion' }
@@ -59,7 +63,7 @@ if ($generate) {
 } else {
     if (@(Get-ChildItem -LiteralPath $output -Filter '*.png').Count -ne $count) { throw "Incomplete capture. Check $log" }
     if ($Mode -eq 'Record') {
-        & ffmpeg -loglevel error -n -framerate 60 -start_number 1 -i "$output\%04d.png" -frames:v $count -c:v libx264 -crf 15 -preset medium -pix_fmt yuv420p -movflags +faststart "$output\ClassicFX-UE59-$View-720p.mp4"
+        & ffmpeg -loglevel error -n -framerate 60 -start_number 1 -i "$output\%04d.png" -frames:v $count -c:v libx264 -crf 15 -preset medium -pix_fmt yuv420p -movflags +faststart "$output\ClassicFX-UE59-$View-$($height)p.mp4"
         if ($LASTEXITCODE -ne 0) { throw 'FFmpeg encode failed.' }
     }
     Write-Output $output

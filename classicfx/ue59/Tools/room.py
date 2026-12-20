@@ -1,4 +1,4 @@
-"""The shared practice room is built from native UE meshes and an engine checker floor."""
+"""Build the shared practice room with a matte basalt floor and calibrated walls."""
 
 from pathlib import Path
 
@@ -13,9 +13,8 @@ BACK = 2000.0 * ROOM_SCALE
 HEIGHT = 1300.0 * ROOM_SCALE
 
 
-def wall_material():
+def room_material(name):
     path = "/Game/ClassicFX/Materials"
-    name = "M_PracticeWall"
     reference = f"{path}/{name}"
     if ue.EditorAssetLibrary.does_asset_exist(reference):
         material = ue.load_asset(reference)
@@ -24,9 +23,61 @@ def wall_material():
             name, path, ue.Material, ue.MaterialFactoryNew()
         )
     if not isinstance(material, ue.Material):
-        raise RuntimeError("Cannot create the calibration wall material")
+        raise RuntimeError(f"Cannot create {reference}")
+    ue.MaterialEditingLibrary.delete_all_material_expressions(material)
+    return material
+
+
+def basalt_material():
+    material = room_material("M_MatteBasalt")
+    material.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_DEFAULT_LIT)
+    material.set_editor_property("tangent_space_normal", False)
     mel = ue.MaterialEditingLibrary
-    mel.delete_all_material_expressions(material)
+
+    def node(cls, x, y, **params):
+        expr = mel.create_material_expression(material, cls, x, y)
+        for key, value in params.items():
+            expr.set_editor_property(key, value)
+        return expr
+
+    def wire(src, dest, pin):
+        if not mel.connect_material_expressions(src, "", dest, pin):
+            raise RuntimeError(f"Could not connect basalt material input {pin}")
+
+    pos = node(ue.MaterialExpressionWorldPosition, -1350, -60)
+    pin = ue.CustomInput()
+    pin.set_editor_property("input_name", "FloorPosition")
+    shader = node(ue.MaterialExpressionCustom, -1060, -60, inputs=[pin],
+                  description="Basalt relief and slab tone",
+                  code=Path(__file__).with_name("Basalt.hlsl").read_text(encoding="utf-8"),
+                  output_type=ue.CustomMaterialOutputType.CMOT_FLOAT4)
+    wire(pos, shader, "FloorPosition")
+    normal = node(ue.MaterialExpressionComponentMask, -610, 210, r=True, g=True, b=True, a=False)
+    tone = node(ue.MaterialExpressionComponentMask, -610, -100, r=False, g=False, b=False, a=True)
+    wire(shader, normal, "")
+    wire(shader, tone, "")
+    tint = node(ue.MaterialExpressionVectorParameter, -640, -355, parameter_name="Stone tint",
+                default_value=ue.LinearColor(0.043, 0.049, 0.060, 1.0))
+    color = node(ue.MaterialExpressionMultiply, -300, -150)
+    wire(tint, color, "A")
+    wire(tone, color, "B")
+    rough = node(ue.MaterialExpressionScalarParameter, -290, 100,
+                 parameter_name="Roughness", default_value=0.82)
+    specular = node(ue.MaterialExpressionConstant, -285, -15, r=0.16)
+    for expr, prop in ((color, ue.MaterialProperty.MP_BASE_COLOR),
+                       (specular, ue.MaterialProperty.MP_SPECULAR),
+                       (rough, ue.MaterialProperty.MP_ROUGHNESS),
+                       (normal, ue.MaterialProperty.MP_NORMAL)):
+        if not mel.connect_material_property(expr, "", prop):
+            raise RuntimeError(f"Could not connect basalt material output {prop}")
+    if mel.recompile_material(material) or not ue.EditorAssetLibrary.save_loaded_asset(material, False):
+        raise RuntimeError("Failed to save the matte basalt material")
+    return material
+
+
+def wall_material():
+    material = room_material("M_PracticeWall")
+    mel = ue.MaterialEditingLibrary
     material.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_UNLIT)
     pos = mel.create_material_expression(material, ue.MaterialExpressionWorldPosition, -900, -80)
     code = mel.create_material_expression(material, ue.MaterialExpressionCustom, -465, -80)
@@ -65,13 +116,15 @@ def build_room(manifest):
         return actor
 
     cube = ue.load_asset("/Engine/BasicShapes/Cube")
-    floor = ue.load_asset("/Engine/EngineMaterials/WorldGridMaterial")
+    floor = basalt_material()
     walls = wall_material()
     if not cube or not floor:
         raise RuntimeError("Missing UE engine floor assets")
 
-    def box(name, xyz, size, material):
+    def box(name, xyz, size, material, label=None):
         actor = place(ue.StaticMeshActor, name, xyz)
+        if label:
+            actor.set_actor_label(label)
         part = actor.get_component_by_class(ue.StaticMeshComponent)
         part.set_static_mesh(cube)
         part.set_material(0, material)
@@ -80,7 +133,8 @@ def build_room(manifest):
 
     center = 0.5 * (BACK + FRONT)
     length = BACK - FRONT
-    box("Checker Floor", (center, 0, -5), (length, 2 * HALF_WIDTH, 10), floor)
+    # Keep the original tag to update the existing floor in place.
+    box("Checker Floor", (center, 0, -5), (length, 2 * HALF_WIDTH, 10), floor, "Matte Basalt Floor")
     box("Back Wall", (BACK + 5, 0, HEIGHT / 2), (10, 2 * HALF_WIDTH, HEIGHT), walls)
     for sign, label in ((-1, "Left Wall"), (1, "Right Wall")):
         box(label, (center, sign * (HALF_WIDTH + 5), HEIGHT / 2), (length, 10, HEIGHT), walls)

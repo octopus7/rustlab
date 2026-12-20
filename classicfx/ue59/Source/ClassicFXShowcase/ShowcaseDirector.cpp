@@ -60,7 +60,8 @@ void AShowcaseDirector::BeginPlay()
     FString ViewName;
     FParse::Value(Args, TEXT("ClassicFXView="), ViewName);
     bBirdView = ViewName.Equals(TEXT("Bird"), ESearchCase::IgnoreCase);
-    UE_LOG(LogShowcase, Display, TEXT("Camera path: %s"), bBirdView ? TEXT("Bird") : TEXT("Eye"));
+    bCutToBird = ViewName.Equals(TEXT("Cut"), ESearchCase::IgnoreCase);
+    UE_LOG(LogShowcase, Display, TEXT("Camera path: %s"), bCutToBird ? TEXT("Eye to Bird") : bBirdView ? TEXT("Bird") : TEXT("Eye"));
     if (DistortionMaterial && !FParse::Param(Args, TEXT("ClassicFXNoDistortion")))
     {
         DistortionInstance = UMaterialInstanceDynamic::Create(DistortionMaterial.Get(), this);
@@ -89,7 +90,11 @@ void AShowcaseDirector::BeginPlay()
     FParse::Value(Args, TEXT("ClassicFXFps="), CaptureFps);
     FParse::Value(Args, TEXT("ClassicFXFrames="), FrameCount);
     FParse::Value(Args, TEXT("ClassicFXStartFrame="), StartFrame);
+    FParse::Value(Args, TEXT("ResX="), CaptureWidth);
+    FParse::Value(Args, TEXT("ResY="), CaptureHeight);
     if (CaptureFps <= 0 || CaptureFps > 240 || FrameCount <= 0 || StartFrame < 0 ||
+        CaptureWidth <= 0 || CaptureWidth > 3840 || CaptureHeight <= 0 || CaptureHeight > 2160 ||
+        CaptureWidth * 9 != CaptureHeight * 16 ||
         Effects.Num() != 9 || !IFileManager::Get().MakeDirectory(*CaptureDirectory, true))
     {
         UE_LOG(LogShowcase, Error, TEXT("Check capture arguments, directory and effect count (%d)."), Effects.Num());
@@ -104,18 +109,33 @@ void AShowcaseDirector::BeginPlay()
 
 void AShowcaseDirector::MoveCamera(double ShotProgress)
 {
-    // Ease the truck through its endpoints and arc in slightly at mid-shot.
     const double T = ShotProgress * ShotProgress * (3.0 - 2.0 * ShotProgress);
     const double Arc = 4.0 * T * (1.0 - T);
-    const double Yaw = bBirdView ? -14.0 + 34.0 * T : 7.0 - 12.0 * T;
-    const double Pitch = bBirdView ? -58.8 + 0.6 * T : -13.5 - 0.3 * Arc;
-    const double Arm = bBirdView ? 1460.0 + 110.0 * T : 1770.0 + 60.0 * T - 110.0 * Arc;
-    const double Height = bBirdView ? 2490.0 + 80.0 * T : 512.0 - 8.0 * T - 20.0 * Arc;
-    const double Fov = bBirdView ? 69.5 - 1.7 * Arc : 49.0;
-    const double Angle = FMath::DegreesToRadians(Yaw);
-    const FVector Pivot = FVector(bBirdView ? 205.0 : 0.0, 0.0, 0.0);
-    const FVector Offset(-Arm * FMath::Cos(Angle), -Arm * FMath::Sin(Angle), Height);
-    SetActorLocationAndRotation((Pivot + Offset) * RoomScale, FRotator(Pitch, Yaw, 0.0));
+    const double Fov = bBirdView ? 45.0 : 49.0;
+    if (bBirdView)
+    {
+        // Each target is the visual centre of a row in showcase.py, before room scaling.
+        // Descend with the tighter spacing of the front stations, keeping three across.
+        const double A = FMath::SmoothStep(0.035, 0.565, ShotProgress);
+        const double B = FMath::SmoothStep(0.525, 0.975, ShotProgress);
+        const FVector Rear(1050.0, 42.0, 145.0);
+        const FVector Middle(-110.0, -8.0, 110.0);
+        const FVector Front(-655.0, 4.0, 51.0);
+        const FVector Target = Rear + (Middle - Rear) * A + (Front - Middle) * B;
+        const double Span = 2330.0 - 745.0 * A - 580.0 * B;
+        // Steepen the final view so the middle rune clears the top of the frame.
+        const FRotator Look(-57.0 + 2.0 * T - 9.5 * B, 0.0, 0.0);
+        const double Distance = 0.5 * Span / FMath::Tan(FMath::DegreesToRadians(0.5 * Fov));
+        SetActorLocationAndRotation((Target - Look.Vector() * Distance) * RoomScale, Look);
+    }
+    else
+    {
+        const double Yaw = 7.0 - 12.0 * T;
+        const double Arm = 1770.0 + 60.0 * T - 110.0 * Arc;
+        const double Angle = FMath::DegreesToRadians(Yaw);
+        const FVector Eye(-Arm * FMath::Cos(Angle), -Arm * FMath::Sin(Angle), 512.0 - 8.0 * T - 20.0 * Arc);
+        SetActorLocationAndRotation(Eye * RoomScale, FRotator(-13.5 - 0.3 * Arc, Yaw, 0.0));
+    }
     GetCameraComponent()->SetFieldOfView(static_cast<float>(Fov));
 
     if (DistortionInstance)
@@ -133,6 +153,11 @@ void AShowcaseDirector::MoveCamera(double ShotProgress)
 void AShowcaseDirector::Sample(double Seconds, double ShotProgress)
 {
     MoveCamera(ShotProgress);
+    // Put the second slash at the middle row and the ground wave at the end of the descent.
+    if (bBirdView)
+    {
+        Seconds = FMath::Fmod(Seconds + 0.30, LoopDurationSeconds);
+    }
     if (DistortionInstance)
     {
         DistortionInstance->SetScalarParameterValue(TEXT("LoopSeconds"), static_cast<float>(Seconds));
@@ -171,7 +196,20 @@ void AShowcaseDirector::Tick(float DeltaSeconds)
     const int32 FramesPerLoop = FMath::RoundToInt32(LoopDurationSeconds * CaptureFps);
     const int64 ShotFrame = (static_cast<int64>(StartFrame) + Frame) % (2 * FramesPerLoop);
     const double LoopTime = static_cast<double>(ShotFrame % FramesPerLoop) / CaptureFps;
-    Sample(LoopTime, static_cast<double>(ShotFrame) / (2 * FramesPerLoop - 1));
+    double Progress = static_cast<double>(ShotFrame) / (2 * FramesPerLoop - 1);
+    if (bCutToBird)
+    {
+        bBirdView = ShotFrame >= FramesPerLoop;
+        if (bBirdView)
+        {
+            Progress = static_cast<double>(ShotFrame - FramesPerLoop) / (FramesPerLoop - 1);
+        }
+        if (ShotFrame == FramesPerLoop && Warmup == 0)
+        {
+            UE_LOG(LogShowcase, Display, TEXT("Cut to descending bird view at frame %lld"), ShotFrame);
+        }
+    }
+    Sample(LoopTime, Progress);
     if (Warmup > 0)
     {
 #if WITH_EDITOR
@@ -204,12 +242,12 @@ void AShowcaseDirector::CaptureFrame(int32 Width, int32 Height, const TArray<FCo
     }
     bPending = false;
     const FString Filename = CaptureDirectory / FString::Printf(TEXT("%04d.png"), Frame + 1);
-    if (Width != 1280 || Height != 720 || Pixels.Num() != Width * Height ||
+    if (Width != CaptureWidth || Height != CaptureHeight || Pixels.Num() != Width * Height ||
         IFileManager::Get().FileExists(*Filename) ||
         !FImageUtils::SaveImageByExtension(*Filename, FImageView(Pixels.GetData(), Width, Height)))
     {
-        UE_LOG(LogShowcase, Error, TEXT("Could not save %dx%d to %s. Use 1280x720 and an empty folder."),
-            Width, Height, *Filename);
+        UE_LOG(LogShowcase, Error, TEXT("Could not save %dx%d to %s. Expected %dx%d and an empty folder."),
+            Width, Height, *Filename, CaptureWidth, CaptureHeight);
         FinishCapture(false);
         return;
     }
