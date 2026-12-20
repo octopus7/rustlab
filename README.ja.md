@@ -14,17 +14,17 @@ Rust Lab は、Rust を使って 3D エフェクトとアニメーションを�
 
 [ClassicFX](classicfx/README.ja.md) はメッシュ、テクスチャ、パーティクルを組み合わせたエフェクト集です。3×3 の画面で 9 種類の動きを比較し、各区画のスライダー 3 本でその場で調整できます。
 
-## SFX Lab
+## VFX Lab
 
-[SFX Lab](sfxlab/README.ja.md) では、リアルタイムのショーケースと、並行作業向けのオフライン GPU レンダラーを組み合わせています。
+[VFX Lab](vfxlab/README.ja.md) では、リアルタイムのショーケースと、並行作業向けのオフライン GPU レンダラーを組み合わせています。
 
-![5×4 撮影モードの最初のページに並ぶ開発者おすすめの 20 種類](sfxlab/docs/images/showcase.webp)
+![5×4 撮影モードの最初のページに並ぶ開発者おすすめの 20 種類](vfxlab/docs/images/showcase.webp)
 
 ### Persistent モードでの 1 時間
 
-16 のエージェントが並行して作業し、実働 1 時間で SFX Lab に **713 種類**のエフェクトを追加しました。内訳はファンタジー RPG 向けの 709 種類と、炎のバリエーション 4 種類です。最初の炎 4 種類を含めると、合計は **717 種類**です。16 のうち 1 つのエージェントは、木製の人形 2 体が決闘する 8 秒間のアニメーション [Spellstage](spellstage/) を専任で制作しました。
+16 のエージェントが並行して作業し、実働 1 時間で VFX Lab に **713 種類**のエフェクトを追加しました。内訳はファンタジー RPG 向けの 709 種類と、炎のバリエーション 4 種類です。最初の炎 4 種類を含めると、合計は **717 種類**です。16 のうち 1 つのエージェントは、木製の人形 2 体が決闘する 8 秒間のアニメーション [Spellstage](spellstage/) を専任で制作しました。
 
-[並行制作の再現手順](sfxlab/README.ja.md#並行制作を再現する) · [Codex の設定](sfxlab/docs/codex-setup.ja.md)
+[並行制作の再現手順](vfxlab/README.ja.md#並行制作を再現する) · [Codex の設定](vfxlab/docs/codex-setup.ja.md)
 
 ### 並行作業の待ち時間を減らす仕組み
 
@@ -35,9 +35,9 @@ Rust Lab は、Rust を使って 3D エフェクトとアニメーションを�
 ### ショーケースを開く
 
 ```sh
-cargo run --release --manifest-path sfxlab/Cargo.toml -- --film
+cargo run --release --manifest-path vfxlab/Cargo.toml -- --film
 ```
 
 **S** で開発者のおすすめと全件表示を切り替えます。**← / →** でページを移動し、**Esc** で終了します。
 
-[SFX Lab の使い方とオフラインでの作業手順](sfxlab/README.ja.md) · [エフェクトのソース](sfxlab/effects/) · [Spellstage](spellstage/)
+[VFX Lab の使い方とオフラインでの作業手順](vfxlab/README.ja.md) · [エフェクトのソース](vfxlab/effects/) · [Spellstage](spellstage/)

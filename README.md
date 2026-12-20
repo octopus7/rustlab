@@ -14,17 +14,17 @@ Rust Lab is a collection of Rust experiments in 3D effects and animation.
 
 [ClassicFX](classicfx/README.md) builds fantasy effects from meshes, textures and particles. Compare nine effects in a 3×3 view and adjust each one with three live sliders.
 
-## SFX Lab
+## VFX Lab
 
-[SFX Lab](sfxlab/README.md) pairs a live showcase with an offline GPU renderer built for parallel work.
+[VFX Lab](vfxlab/README.md) pairs a live showcase with an offline GPU renderer built for parallel work.
 
-![The first 20 developer picks in the 5×4 filming grid, from Candle to Clover Cure](sfxlab/docs/images/showcase.webp)
+![The first 20 developer picks in the 5×4 filming grid, from Candle to Clover Cure](vfxlab/docs/images/showcase.webp)
 
 ### One hour in Persistent mode
 
-In one hour of active work, 16 agents worked in parallel. The team added **713 effects** to SFX Lab, including 709 fantasy RPG effects and four variations on the original fire scenes. That brought the catalog to **717 effects**. One of the agents worked exclusively on [Spellstage](spellstage/), an eight-second animated duel between two wooden figures.
+In one hour of active work, 16 agents worked in parallel. The team added **713 effects** to VFX Lab, including 709 fantasy RPG effects and four variations on the original fire scenes. That brought the catalog to **717 effects**. One of the agents worked exclusively on [Spellstage](spellstage/), an eight-second animated duel between two wooden figures.
 
-[Reproduce the parallel workflow](sfxlab/README.md#reproduce-the-parallel-workflow) · [Codex setup](sfxlab/docs/codex-setup.md)
+[Reproduce the parallel workflow](vfxlab/README.md#reproduce-the-parallel-workflow) · [Codex setup](vfxlab/docs/codex-setup.md)
 
 ### How parallel rendering works
 
@@ -35,9 +35,9 @@ On one local test, rendering the same 16 images took **2.53 seconds across four 
 ### Open the showcase
 
 ```sh
-cargo run --release --manifest-path sfxlab/Cargo.toml -- --film
+cargo run --release --manifest-path vfxlab/Cargo.toml -- --film
 ```
 
 Switch between developer picks and the full catalog with **S**. Use **← / →** to turn pages and **Esc** to exit.
 
-[Explore SFX Lab and the offline workflow](sfxlab/README.md) · [Browse the effect sources](sfxlab/effects/) · [Explore Spellstage](spellstage/)
+[Explore VFX Lab and the offline workflow](vfxlab/README.md) · [Browse the effect sources](vfxlab/effects/) · [Explore Spellstage](spellstage/)

@@ -14,17 +14,17 @@ Rust Lab은 Rust로 3D 이펙트와 애니메이션을 실험하는 저장소입
 
 [ClassicFX](classicfx/README.ko.md)는 메시·텍스처·파티클로 판타지 이펙트를 만듭니다. 3×3 화면에서 아홉 가지 효과를 비교하고 각 칸의 슬라이더 3개로 변화를 바로 확인할 수 있습니다.
 
-## SFX Lab
+## VFX Lab
 
-[SFX Lab](sfxlab/README.ko.md)은 여러 작업을 동시에 검증할 수 있도록 실시간 쇼케이스와 오프라인 GPU 렌더러를 함께 제공합니다.
+[VFX Lab](vfxlab/README.ko.md)은 여러 작업을 동시에 검증할 수 있도록 실시간 쇼케이스와 오프라인 GPU 렌더러를 함께 제공합니다.
 
-![5×4 촬영 모드 첫 페이지에 표시된 개발자 추천 이펙트 20종](sfxlab/docs/images/showcase.webp)
+![5×4 촬영 모드 첫 페이지에 표시된 개발자 추천 이펙트 20종](vfxlab/docs/images/showcase.webp)
 
 ### 퍼시스턴스 모드로 작업한 한 시간
 
-에이전트 16명이 한 시간 동안 병렬로 작업해 SFX Lab에 **이펙트 713종**을 추가했습니다. 판타지 RPG 이펙트 709종과 기존 불꽃의 변형 4종입니다. 처음 만든 불꽃 4종까지 합쳐 **총 717종**입니다. 이 기간에 에이전트 한 명은 나무 인형 두 개의 8초 결투 애니메이션인 [Spellstage](spellstage/)를 전담했습니다.
+에이전트 16명이 한 시간 동안 병렬로 작업해 VFX Lab에 **이펙트 713종**을 추가했습니다. 판타지 RPG 이펙트 709종과 기존 불꽃의 변형 4종입니다. 처음 만든 불꽃 4종까지 합쳐 **총 717종**입니다. 이 기간에 에이전트 한 명은 나무 인형 두 개의 8초 결투 애니메이션인 [Spellstage](spellstage/)를 전담했습니다.
 
-[병렬 제작 재현 방법](sfxlab/README.ko.md#병렬-제작-재현하기) · [Codex 설정](sfxlab/docs/codex-setup.ko.md)
+[병렬 제작 재현 방법](vfxlab/README.ko.md#병렬-제작-재현하기) · [Codex 설정](vfxlab/docs/codex-setup.ko.md)
 
 ### 병렬 작업의 병목을 줄인 방법
 
@@ -35,9 +35,9 @@ Rust Lab은 Rust로 3D 이펙트와 애니메이션을 실험하는 저장소입
 ### 쇼케이스 열기
 
 ```sh
-cargo run --release --manifest-path sfxlab/Cargo.toml -- --film
+cargo run --release --manifest-path vfxlab/Cargo.toml -- --film
 ```
 
 **S**로 개발자 추천과 전체 목록을 전환합니다. **← / →**로 페이지를 넘기고 **Esc**로 종료합니다.
 
-[SFX Lab 사용법과 오프라인 작업 흐름](sfxlab/README.ko.md) · [이펙트 소스](sfxlab/effects/) · [Spellstage](spellstage/)
+[VFX Lab 사용법과 오프라인 작업 흐름](vfxlab/README.ko.md) · [이펙트 소스](vfxlab/effects/) · [Spellstage](spellstage/)

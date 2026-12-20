@@ -1,4 +1,4 @@
-//! The stage and its viewer share one rig and one renderer with General SFX.
+//! The stage and its viewer share one rig and one renderer with General VFX.
 pub mod actors;
 pub mod book;
 pub mod camera;
