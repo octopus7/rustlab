@@ -1,6 +1,6 @@
 use crate::{
-    effect::{Camera, Effect},
-    render::Renderer,
+    effect::{Camera, Effect, Settings},
+    render::{Renderer, Scene},
 };
 use eframe::{
     egui::{self, Align2, Color32, FontId, Key, Rect, Sense, Ui, pos2, vec2},
@@ -12,9 +12,13 @@ const PANEL: Color32 = Color32::from_rgb(12, 18, 29);
 const TEXT: Color32 = Color32::from_rgb(229, 241, 249);
 const MUTED: Color32 = Color32::from_rgb(152, 175, 199);
 const ACCENT: Color32 = Color32::from_rgb(110, 226, 233);
+const TRACK: Color32 = Color32::from_rgb(43, 60, 80);
 
 struct Player {
     renderer: Renderer,
+    scenes: Vec<Scene>,
+    selected: usize,
+    show_controls: Option<bool>,
     texture: egui::TextureId,
     camera: Camera,
     home: Camera,
@@ -22,17 +26,112 @@ struct Player {
     paused: bool,
 }
 
+fn parameters(ui: &mut Ui, rect: Rect, fx: &mut Settings) {
+    let mut panel = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(fx.title.as_str())
+            .max_rect(rect),
+    );
+    let p = panel.painter().clone();
+    p.rect_filled(rect, 0, Color32::from_rgb(16, 24, 38));
+    let area = rect.shrink2(vec2(22., 0.));
+    p.text(
+        area.left_top() + vec2(0., 26.),
+        Align2::LEFT_CENTER,
+        "Parameters",
+        FontId::proportional(17.),
+        TEXT,
+    );
+    let reset = Rect::from_center_size(area.right_top() + vec2(-26., 26.), vec2(52., 26.));
+    if panel
+        .place(
+            reset,
+            egui::Button::new(egui::RichText::new("Reset").color(TEXT)).fill(TRACK),
+        )
+        .on_hover_text("Restore values from effect.toml")
+        .clicked()
+    {
+        fx.params.clone_from(&fx.defaults);
+    }
+
+    let controls = fx.kind.controls();
+    let row = ((area.height() - 56.) / controls.len() as f32).min(64.);
+    panel.spacing_mut().slider_width = area.width();
+    panel.visuals_mut().selection.bg_fill = ACCENT;
+    panel.visuals_mut().widgets.inactive.bg_fill = TRACK;
+    panel.visuals_mut().widgets.inactive.fg_stroke.color = TEXT;
+    for (i, c) in controls.iter().enumerate() {
+        let y = area.top() + 59. + row * i as f32;
+        let value = fx.params.get_mut(c.key).expect("validated control");
+        // Integer ticks preserve fractional increments and loop-safe rotation steps.
+        let mut tick = ((*value - c.min) / c.step).round() as i32;
+        let last = ((c.max - c.min) / c.step).round() as i32;
+        let slider = egui::Slider::new(&mut tick, 0..=last)
+            .show_value(false)
+            .trailing_fill(true);
+        let bounds = Rect::from_center_size(
+            pos2(area.center().x, y + row * 0.47),
+            vec2(area.width(), 18.),
+        );
+        let edit = panel.place(bounds, slider).on_hover_text(format!(
+            "{}   ·   {} to {}   ·   Double-click to reset",
+            c.key, c.min, c.max
+        ));
+        if edit.hovered()
+            && panel.input(|input| {
+                input
+                    .pointer
+                    .button_double_clicked(egui::PointerButton::Primary)
+            })
+        {
+            *value = fx.defaults[c.key];
+            panel.ctx().request_repaint();
+        } else if edit.changed() {
+            *value = (c.min + c.step * tick as f32).clamp(c.min, c.max);
+        }
+        let precision = if c.step >= 1. { 0 } else { 2 };
+        p.text(
+            pos2(area.left(), y),
+            Align2::LEFT_CENTER,
+            c.label,
+            FontId::proportional(14.),
+            TEXT,
+        );
+        p.text(
+            pos2(area.right(), y),
+            Align2::RIGHT_CENTER,
+            format!("{value:.precision$}"),
+            FontId::monospace(14.),
+            ACCENT,
+        );
+    }
+}
+
 impl Player {
-    fn new(gpu: &RenderState, effect: Effect, camera: Camera, time: f32, paused: bool) -> Self {
-        let renderer = Renderer::new(&gpu.device, &gpu.queue, [32, 32], effect);
+    fn new(
+        gpu: &RenderState,
+        effects: Vec<Effect>,
+        selected: usize,
+        camera: Camera,
+        time: f32,
+        paused: bool,
+    ) -> Self {
+        let renderer = Renderer::new(&gpu.device, [32, 32]);
+        let scenes: Vec<_> = effects
+            .into_iter()
+            .map(|effect| renderer.prepare(&gpu.device, &gpu.queue, effect))
+            .collect();
         let texture = gpu.renderer.write().register_native_texture(
             &gpu.device,
             &renderer.image().create_view(&Default::default()),
             wgpu::FilterMode::Linear,
         );
         Self {
-            time: time.rem_euclid(renderer.settings.duration),
+            time: time.rem_euclid(scenes[selected].settings.duration),
             renderer,
+            scenes,
+            selected,
+            show_controls: None,
             texture,
             camera,
             home: camera,
@@ -40,7 +139,12 @@ impl Player {
         }
     }
 
-    fn controls(&mut self, ui: &Ui, rect: Rect) {
+    fn controls_visible(&self) -> bool {
+        self.show_controls
+            .unwrap_or(self.scenes[self.selected].settings.params.len() > 1)
+    }
+
+    fn navigation(&mut self, ui: &mut Ui, rect: Rect) {
         let pressed = |key| ui.input(|i| i.key_pressed(key));
         if pressed(Key::Space) {
             self.paused = !self.paused;
@@ -51,31 +155,110 @@ impl Player {
         if pressed(Key::R) {
             self.time = 0.;
         }
-        let p = ui.painter();
-        let title = rect.left_top() + vec2(24., 25.);
+        if pressed(Key::H) {
+            self.show_controls = Some(!self.controls_visible());
+        }
+        let count = self.scenes.len();
+        let mut select = self.selected;
+        if !ui.ctx().egui_wants_keyboard_input() {
+            if pressed(Key::ArrowLeft) {
+                select = (select + count - 1) % count;
+            }
+            if pressed(Key::ArrowRight) {
+                select = (select + 1) % count;
+            }
+        }
+        let p = ui.painter().clone();
+        let y = rect.top() + 28.;
         p.text(
-            title,
+            pos2(rect.left() + 22., y),
             Align2::LEFT_CENTER,
             "ClassicFX",
             FontId::proportional(20.),
             ACCENT,
         );
-        p.text(
-            title + vec2(106., 0.),
-            Align2::LEFT_CENTER,
-            &self.renderer.settings.title,
-            FontId::proportional(16.),
-            TEXT,
+        let toggle = Rect::from_center_size(pos2(rect.right() - 68., y), vec2(96., 30.));
+        let button = egui::Button::new(egui::RichText::new("Controls").color(TEXT)).fill(
+            if self.controls_visible() {
+                Color32::from_rgb(24, 60, 72)
+            } else {
+                TRACK
+            },
         );
-        p.text(
-            rect.right_top() + vec2(-24., 25.),
-            Align2::RIGHT_CENTER,
-            "Drag to orbit     Scroll to zoom     C  Reset view",
-            FontId::proportional(14.),
-            MUTED,
-        );
+        if ui
+            .place(toggle, button)
+            .on_hover_text("H   Show or hide parameters")
+            .clicked()
+        {
+            self.show_controls = Some(!self.controls_visible());
+        }
+        let left = rect.left() + 145.;
+        let width = toggle.left() - left - 22.;
+        if width >= count as f32 * 112. {
+            let tab_width = (width / count as f32).min(155.);
+            for (i, scene) in self.scenes.iter().enumerate() {
+                let tab = Rect::from_center_size(
+                    pos2(left + tab_width * (i as f32 + 0.5), y),
+                    vec2(tab_width - 4., 36.),
+                );
+                let response = ui
+                    .interact(tab, ui.id().with(("effect", i)), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if response.clicked() {
+                    select = i;
+                }
+                let active = i == select;
+                if active || response.hovered() {
+                    p.rect_filled(
+                        tab,
+                        6,
+                        if active {
+                            Color32::from_rgb(24, 60, 72)
+                        } else {
+                            TRACK
+                        },
+                    );
+                }
+                p.with_clip_rect(tab).text(
+                    tab.center(),
+                    Align2::CENTER_CENTER,
+                    &scene.settings.title,
+                    FontId::proportional(15.),
+                    if active { ACCENT } else { TEXT },
+                );
+            }
+        } else {
+            for (x, text, offset) in [(left, "Prev", count - 1), (left + width - 54., "Next", 1)] {
+                let rect = Rect::from_min_size(pos2(x, y - 15.), vec2(54., 30.));
+                if ui
+                    .place(
+                        rect,
+                        egui::Button::new(egui::RichText::new(text).color(TEXT)).fill(TRACK),
+                    )
+                    .clicked()
+                {
+                    select = (select + offset) % count;
+                }
+            }
+            p.text(
+                pos2(left + width * 0.5, y),
+                Align2::CENTER_CENTER,
+                &self.scenes[select].settings.title,
+                FontId::proportional(16.),
+                TEXT,
+            );
+        }
+        if self.selected != select {
+            self.selected = select;
+            self.time = 0.;
+            self.camera = self.home;
+            ui.ctx().request_repaint();
+        }
+    }
 
-        let y = rect.bottom() - 31.;
+    fn transport(&mut self, ui: &Ui, rect: Rect) {
+        let p = ui.painter();
+        let y = rect.bottom() - 28.;
         let button = Rect::from_center_size(pos2(rect.left() + 60., y), vec2(76., 32.));
         let toggle = ui
             .interact(button, ui.id().with("play"), Sense::click())
@@ -93,7 +276,7 @@ impl Player {
             PANEL,
         );
 
-        let duration = self.renderer.settings.duration;
+        let duration = self.scenes[self.selected].settings.duration;
         let bar = Rect::from_min_max(
             pos2(button.right() + 24., y - 13.),
             pos2(rect.right() - 160., y + 13.),
@@ -108,10 +291,7 @@ impl Player {
             self.paused = true;
         }
         let head = pos2(bar.left() + bar.width() * self.time / duration, y);
-        p.line_segment(
-            [bar.left_center(), bar.right_center()],
-            (4., Color32::from_rgb(43, 60, 80)),
-        );
+        p.line_segment([bar.left_center(), bar.right_center()], (4., TRACK));
         p.line_segment([bar.left_center(), head], (4., ACCENT));
         p.circle_filled(head, if seek.hovered() { 7. } else { 5. }, TEXT);
         p.text(
@@ -123,15 +303,23 @@ impl Player {
         );
     }
 
-    fn paint(&mut self, ui: &Ui, gpu: &RenderState) {
+    fn paint(&mut self, ui: &mut Ui, gpu: &RenderState) {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0, PANEL);
         if !self.paused {
             let dt = ui.input(|i| i.stable_dt.min(0.1));
-            self.time = (self.time + dt).rem_euclid(self.renderer.settings.duration);
+            self.time = (self.time + dt).rem_euclid(self.scenes[self.selected].settings.duration);
         }
-        self.controls(ui, rect);
-        let area = Rect::from_min_max(rect.min + vec2(0., 50.), rect.max - vec2(0., 62.));
+        self.navigation(ui, rect);
+        self.transport(ui, rect);
+        let mut area = rect.shrink2(vec2(0., 56.));
+        if self.controls_visible() {
+            let width = (rect.width() * 0.23).clamp(232., 304.);
+            let mut panel = area;
+            area.max.x -= width;
+            panel.min.x = area.right();
+            parameters(ui, panel, &mut self.scenes[self.selected].settings);
+        }
         let drag = ui
             .interact(area, ui.id().with("orbit"), Sense::drag())
             .on_hover_cursor(egui::CursorIcon::Grab);
@@ -153,11 +341,24 @@ impl Player {
                 self.texture,
             );
         }
-        let encoder = self
-            .renderer
-            .draw(&gpu.device, &gpu.queue, self.camera, self.time);
+        let encoder = self.renderer.draw(
+            &gpu.device,
+            &gpu.queue,
+            &self.scenes[self.selected],
+            self.camera,
+            self.time,
+        );
         gpu.queue.submit([encoder.finish()]);
         egui::Image::new((self.texture, area.size())).paint_at(ui, area);
+        if self.show_controls != Some(false) {
+            ui.painter().text(
+                area.left_bottom() + vec2(22., -20.),
+                Align2::LEFT_CENTER,
+                "Drag to orbit     Scroll to zoom     C  Reset view",
+                FontId::proportional(13.),
+                MUTED,
+            );
+        }
         if !self.paused {
             ui.ctx().request_repaint();
         }
@@ -170,7 +371,13 @@ impl eframe::App for Player {
     }
 }
 
-pub fn run(effect: Effect, camera: Camera, time: f32, paused: bool) -> anyhow::Result<()> {
+pub fn run(
+    effects: Vec<Effect>,
+    selected: usize,
+    camera: Camera,
+    time: f32,
+    paused: bool,
+) -> anyhow::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280., 832.])
@@ -183,7 +390,9 @@ pub fn run(effect: Effect, camera: Camera, time: f32, paused: bool) -> anyhow::R
         Box::new(move |cc| {
             cc.egui_ctx.set_theme(egui::Theme::Dark);
             let gpu = cc.wgpu_render_state.as_ref().expect("wgpu renderer");
-            Ok(Box::new(Player::new(gpu, effect, camera, time, paused)))
+            Ok(Box::new(Player::new(
+                gpu, effects, selected, camera, time, paused,
+            )))
         }),
     )
     .map_err(|err| anyhow::anyhow!("{err}"))
@@ -205,24 +414,68 @@ mod tests {
             Default::default(),
         ))?;
         let args = crate::Args::try_parse_from(["classicfx"])?;
-        let fx = Effect::load(&args.root.join("starwell"))?;
-        let mut player = Player::new(&gpu, fx, args.camera, 0., true);
+        let effects = crate::effect::discover(&args.root)?
+            .iter()
+            .map(|id| Effect::load(&args.root.join(id)))
+            .collect::<anyhow::Result<_>>()?;
+        let mut player = Player::new(&gpu, effects, 0, args.camera, 0., true);
         let ctx = egui::Context::default();
         let dir = skillbook::capture::reserve(Path::new("captures/viewer"))?;
         println!("{}", dir.display());
-        for (i, size) in [[1280, 832], [720, 480]].into_iter().enumerate() {
+        let frame = |player: &mut Player, size: [u32; 2], events| {
             let input = egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(
                     egui::Pos2::ZERO,
                     vec2(size[0] as f32, size[1] as f32),
                 )),
+                events,
                 ..Default::default()
             };
-            let output = ctx.run_ui(input, |ui| player.paint(ui, &gpu));
+            ctx.run_ui(input, |ui| player.paint(ui, &gpu))
+        };
+        for i in 0..player.scenes.len() {
+            let size = if i == 1 { [720, 480] } else { [1280, 832] };
+            player.selected = i;
+            let output = frame(&mut player, size, vec![]);
             skillbook::player::screenshot(&gpu, &ctx, output, size, &dir.join(format!("{i}.png")))?;
             assert_eq!(player.time, 0.);
             assert_eq!(player.renderer.image().height(), size[1] - 112);
         }
+
+        // Exercise the live view, including growing the GPU buffer, while paused.
+        let click = |player: &mut Player, x, y| {
+            let pos = pos2(x, y);
+            for pressed in [true, false] {
+                let events = vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ];
+                frame(player, [1280, 832], events).drop_without_applying_deltas();
+            }
+            frame(player, [1280, 832], vec![]).drop_without_applying_deltas();
+        };
+        click(&mut player, 379., 28.);
+        assert_eq!(
+            player.scenes[player.selected].settings.kind,
+            crate::effects::Kind::ChainLightning
+        );
+        let index = player.selected;
+        let initial = player.scenes[index].settings.param("jumps");
+        click(&mut player, 1255., 145.);
+        assert_eq!(player.scenes[index].settings.param("jumps"), 6.);
+        click(&mut player, 531., 28.);
+        assert_ne!(player.selected, index);
+        click(&mut player, 379., 28.);
+        assert_eq!(player.scenes[player.selected].settings.param("jumps"), 6.);
+        click(&mut player, 1232., 82.);
+        assert_eq!(player.scenes[index].settings.param("jumps"), initial);
+        click(&mut player, 1210., 28.);
+        assert_eq!(player.renderer.image().width(), 1280);
         Ok(())
     }
 }

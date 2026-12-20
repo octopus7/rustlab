@@ -1,5 +1,6 @@
 mod capture;
 mod effect;
+mod effects;
 mod mesh;
 mod player;
 mod render;
@@ -18,8 +19,11 @@ struct Args {
     #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/effects"))]
     root: PathBuf,
     /// Print effect IDs without opening a window or starting the GPU.
-    #[arg(long, conflicts_with_all = ["id", "capture", "paused"])]
+    #[arg(long, conflicts_with_all = ["id", "capture", "paused", "set"])]
     list: bool,
+    /// Override one effect parameter. Repeat for multiple controls.
+    #[arg(long, value_name = "KEY=VALUE")]
+    set: Vec<String>,
     #[command(flatten)]
     camera: Camera,
     /// Start the viewer paused.
@@ -75,23 +79,40 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    let id = args
-        .id
-        .as_ref()
-        .or(ids.first())
-        .context("no effects found")?;
-    ensure!(ids.contains(id), "unknown effect '{id}', see --list");
-    let effect = Effect::load(&args.root.join(id))?;
+    ensure!(!ids.is_empty(), "no effects found");
+    let selected = match &args.id {
+        Some(id) => ids
+            .iter()
+            .position(|v| v == id)
+            .with_context(|| format!("unknown effect '{id}', see --list"))?,
+        None => 0,
+    };
+    let load = |index: usize| -> Result<Effect> {
+        let mut effect = Effect::load(&args.root.join(&ids[index]))?;
+        if index == selected {
+            for entry in &args.set {
+                let (key, value) = entry.split_once('=').context("expected --set KEY=VALUE")?;
+                effect.settings.set(
+                    key,
+                    value
+                        .parse()
+                        .with_context(|| format!("invalid value for {key}"))?,
+                )?;
+            }
+        }
+        Ok(effect)
+    };
     if let Some(out) = args.capture {
         capture::run(
             &out,
             [args.width, args.height],
-            effect,
+            load(selected)?,
             args.camera,
             &args.time,
         )
     } else {
-        player::run(effect, args.camera, args.time[0], args.paused)
+        let effects = (0..ids.len()).map(load).collect::<Result<Vec<_>>>()?;
+        player::run(effects, selected, args.camera, args.time[0], args.paused)
     }
 }
 
@@ -100,22 +121,62 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sample_is_seekable_and_loops() -> Result<()> {
+    fn catalog_effects_are_seekable_and_loop() -> Result<()> {
         let args = Args::try_parse_from(["classicfx"])?;
-        assert!(
-            effect::discover(&args.root)?
-                .iter()
-                .any(|id| id == "starwell")
-        );
-        let effect = Effect::load(&args.root.join("starwell"))?;
+        let ids = effect::discover(&args.root)?;
+        assert_eq!(ids[0], "starwell");
+        for id in [
+            "starwell",
+            "crescent-slash",
+            "chain-lightning",
+            "healing-light",
+            "fireball",
+        ] {
+            assert!(ids.iter().any(|s| s == id));
+            let fx = Effect::load(&args.root.join(id))?.settings;
+            let mut mesh = mesh::Mesh::default();
+            let mut sample = |t| {
+                mesh.frame(&fx, args.camera, 16. / 9., t);
+                bytemuck::cast_slice::<_, u8>(&mesh.vertices).to_vec()
+            };
+            let first = sample(0.);
+            let middle = sample(0.37 * fx.duration);
+            assert!(middle != first, "{id} does not animate");
+            assert!(sample(fx.duration) == first, "{id} does not loop");
+            assert!(
+                sample(0.37 * fx.duration) == middle,
+                "{id} depends on playback order"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn every_control_changes_the_scene_and_respects_limits() -> Result<()> {
+        let args = Args::try_parse_from(["classicfx"])?;
         let mut mesh = mesh::Mesh::default();
-        let sample = |mesh: &mut mesh::Mesh, t| {
-            mesh.frame(&effect.settings, args.camera, 16. / 9., t);
-            bytemuck::cast_slice::<_, u8>(&mesh.vertices).to_vec()
-        };
-        let first = sample(&mut mesh, 0.);
-        assert!(sample(&mut mesh, 1.) != first);
-        assert!(sample(&mut mesh, effect.settings.duration) == first);
+        for id in effect::discover(&args.root)? {
+            let mut fx = Effect::load(&args.root.join(&id))?.settings;
+            assert!(fx.set("unknown", 0.).is_err());
+            for c in fx.kind.controls() {
+                assert!(fx.set(c.key, c.max + c.step).is_err());
+                assert!(fx.set(c.key, c.min + c.step * 0.5).is_err());
+                assert!(fx.set(c.key, f32::NAN).is_err());
+                let mut changed = false;
+                for t in [0.08, 0.33, 0.61, 1.13] {
+                    let mut sample = |value| -> Result<Vec<f32>> {
+                        fx.set(c.key, value)?;
+                        mesh.frame(&fx, args.camera, 16. / 9., t);
+                        let vertices: &[f32] = bytemuck::cast_slice(&mesh.vertices);
+                        assert!(vertices.iter().all(|v| v.is_finite()), "{id} {}", c.key);
+                        Ok(vertices.to_vec())
+                    };
+                    changed |= sample(c.min)? != sample(c.max)?;
+                }
+                assert!(changed, "{id} parameter {} has no effect", c.key);
+                fx.params.clone_from(&fx.defaults);
+            }
+        }
         Ok(())
     }
 

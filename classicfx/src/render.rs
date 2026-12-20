@@ -5,19 +5,22 @@ use crate::{
 use eframe::wgpu::{self as gpu, util::DeviceExt};
 use skillbook::render::{AA, Bloom, DEPTH, Film, HDR};
 
-pub struct Renderer {
+pub struct Scene {
     pub settings: Settings,
+    group: gpu::BindGroup,
+}
+
+pub struct Renderer {
     film: Film,
     bloom: Bloom,
     pipeline: gpu::RenderPipeline,
-    group: gpu::BindGroup,
     camera: gpu::Buffer,
     mesh: Mesh,
     vertices: Option<gpu::Buffer>,
 }
 
 impl Renderer {
-    pub fn new(device: &gpu::Device, queue: &gpu::Queue, size: [u32; 2], effect: Effect) -> Self {
+    pub fn new(device: &gpu::Device, size: [u32; 2]) -> Self {
         let shader = device.create_shader_module(gpu::include_wgsl!("scene.wgsl"));
         let pipeline = device.create_render_pipeline(&gpu::RenderPipelineDescriptor {
             label: Some("ClassicFX"),
@@ -72,6 +75,19 @@ impl Renderer {
             usage: gpu::BufferUsages::UNIFORM | gpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let bloom = Bloom::new(device);
+        let film = Film::new(device, &bloom, size);
+        Self {
+            film,
+            bloom,
+            pipeline,
+            camera,
+            mesh: Mesh::default(),
+            vertices: None,
+        }
+    }
+
+    pub fn prepare(&self, device: &gpu::Device, queue: &gpu::Queue, effect: Effect) -> Scene {
         let atlas = device.create_texture_with_data(
             queue,
             &gpu::TextureDescriptor {
@@ -98,11 +114,11 @@ impl Renderer {
         });
         let group = device.create_bind_group(&gpu::BindGroupDescriptor {
             label: None,
-            layout: &pipeline.get_bind_group_layout(0),
+            layout: &self.pipeline.get_bind_group_layout(0),
             entries: &[
                 gpu::BindGroupEntry {
                     binding: 0,
-                    resource: camera.as_entire_binding(),
+                    resource: self.camera.as_entire_binding(),
                 },
                 gpu::BindGroupEntry {
                     binding: 1,
@@ -116,17 +132,9 @@ impl Renderer {
                 },
             ],
         });
-        let bloom = Bloom::new(device);
-        let film = Film::new(device, &bloom, size);
-        Self {
+        Scene {
             settings: effect.settings,
-            film,
-            bloom,
-            pipeline,
             group,
-            camera,
-            mesh: Mesh::default(),
-            vertices: None,
         }
     }
 
@@ -146,18 +154,26 @@ impl Renderer {
         &mut self,
         device: &gpu::Device,
         queue: &gpu::Queue,
+        scene: &Scene,
         camera: Camera,
         time: f32,
     ) -> gpu::CommandEncoder {
         let aspect = self.image().width() as f32 / self.image().height() as f32;
-        let matrix = self.mesh.frame(&self.settings, camera, aspect, time);
+        let matrix = self.mesh.frame(&scene.settings, camera, aspect, time);
         queue.write_buffer(&self.camera, 0, bytemuck::bytes_of(&matrix));
         let data = bytemuck::cast_slice(&self.mesh.vertices);
-        // Every particle and ribbon keeps its vertex count throughout the loop.
+        // Bursts and live count changes can add geometry at any point in a loop.
+        if self
+            .vertices
+            .as_ref()
+            .is_some_and(|v| v.size() < data.len() as u64)
+        {
+            self.vertices = None;
+        }
         let buffer = self.vertices.get_or_insert_with(|| {
             device.create_buffer(&gpu::BufferDescriptor {
                 label: Some("ClassicFX geometry"),
-                size: data.len() as u64,
+                size: data.len().next_power_of_two() as u64,
                 usage: gpu::BufferUsages::VERTEX | gpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             })
@@ -166,7 +182,7 @@ impl Renderer {
         let mut encoder = device.create_command_encoder(&Default::default());
         self.film.record(&mut encoder, &self.bloom, |pass| {
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.group, &[]);
+            pass.set_bind_group(0, &scene.group, &[]);
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..self.mesh.vertices.len() as u32, 0..1);
         });

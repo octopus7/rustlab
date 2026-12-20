@@ -1,0 +1,18 @@
+kind = "healing-light"
+title = "Healing Light"
+duration = 6.0
+center = [0.0, 0.91, 0.0]
+width = 3.8
+height = 3.8
+ribbon = [0.04, 1.12, 0.52]
+spark = [1.85, 1.01, 0.16]
+
+[params]
+rays = 12
+particles = 112
+rise_speed = 1.2
+spin = 15
+pulse_rate = 1.0
+flower_size = 1.0
+seal_radius = 1.3
+ray_height = 2.5

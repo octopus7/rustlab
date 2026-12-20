@@ -1,6 +1,7 @@
+use crate::effects::Kind;
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, clap::Args)]
 pub struct Camera {
@@ -15,14 +16,143 @@ pub struct Camera {
     pub zoom: f32,
 }
 
+pub struct Control {
+    pub key: &'static str,
+    pub label: &'static str,
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+}
+
+impl Control {
+    pub const fn new(
+        key: &'static str,
+        label: &'static str,
+        min: f32,
+        max: f32,
+        step: f32,
+    ) -> Self {
+        Self {
+            key,
+            label,
+            min,
+            max,
+            step,
+        }
+    }
+
+    fn validate(&self, value: f32) -> Result<()> {
+        ensure!(
+            (self.min..=self.max).contains(&value),
+            "{} must be {}..{}",
+            self.key,
+            self.min,
+            self.max
+        );
+        let ticks = (value - self.min) / self.step;
+        ensure!(
+            (ticks.round() - ticks).abs() < 0.001,
+            "{} must advance in steps of {} from {}",
+            self.key,
+            self.step,
+            self.min
+        );
+        Ok(())
+    }
+}
+
+fn default_center() -> [f32; 3] {
+    [0., 0.78, 0.]
+}
+fn default_width() -> f32 {
+    3.6
+}
+fn default_height() -> f32 {
+    3.46
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
+    #[serde(default)]
+    pub kind: Kind,
     pub title: String,
     pub duration: f32,
-    pub particles: u32,
     pub ribbon: [f32; 3],
     pub spark: [f32; 3],
+    #[serde(default = "default_center")]
+    pub center: [f32; 3],
+    #[serde(default = "default_width")]
+    pub width: f32,
+    #[serde(default = "default_height")]
+    pub height: f32,
+    // Original Starwell manifests stored the particle count at the top level.
+    particles: Option<u32>,
+    #[serde(default)]
+    pub params: BTreeMap<String, f32>,
+    #[serde(skip)]
+    pub defaults: BTreeMap<String, f32>,
+}
+
+impl Settings {
+    pub fn param(&self, key: &str) -> f32 {
+        self.params[key]
+    }
+
+    pub fn set(&mut self, key: &str, value: f32) -> Result<()> {
+        let control = self
+            .kind
+            .controls()
+            .iter()
+            .find(|c| c.key == key)
+            .with_context(|| format!("unknown parameter '{key}' for {}", self.title))?;
+        control.validate(value)?;
+        self.params.insert(key.to_owned(), value);
+        Ok(())
+    }
+
+    fn validate(&mut self) -> Result<()> {
+        ensure!(
+            self.duration.is_finite() && self.duration > 0.,
+            "duration must be positive"
+        );
+        ensure!(
+            self.center.iter().all(|v| v.is_finite())
+                && [self.width, self.height]
+                    .iter()
+                    .all(|v| v.is_finite() && *v > 0.),
+            "invalid framing"
+        );
+        ensure!(
+            self.ribbon
+                .iter()
+                .chain(&self.spark)
+                .all(|v| v.is_finite() && *v >= 0.),
+            "invalid emission color"
+        );
+        if let Some(count) = self.particles.take() {
+            ensure!(
+                self.kind == Kind::Starwell && !self.params.contains_key("particles"),
+                "set particles only once under [params]"
+            );
+            self.params.insert("particles".into(), count as f32);
+        }
+        for c in self.kind.controls() {
+            let value = self
+                .params
+                .get(c.key)
+                .with_context(|| format!("missing [params] entry '{}'", c.key))?;
+            c.validate(*value)?;
+        }
+        for key in self.params.keys() {
+            ensure!(
+                self.kind.controls().iter().any(|c| c.key == key),
+                "unknown parameter '{key}'"
+            );
+        }
+        self.defaults.clone_from(&self.params);
+        Ok(())
+    }
 }
 
 pub struct Effect {
@@ -40,28 +170,18 @@ pub fn discover(root: &Path) -> Result<Vec<String>> {
             ids.push(id);
         }
     }
-    ids.sort();
+    ids.sort_by(|a, b| (a != "starwell", a).cmp(&(b != "starwell", b)));
     Ok(ids)
 }
 
 impl Effect {
     pub fn load(dir: &Path) -> Result<Self> {
         let manifest = dir.join("effect.toml");
-        let settings: Settings = toml::from_str(&fs::read_to_string(&manifest)?)
+        let mut settings: Settings = toml::from_str(&fs::read_to_string(&manifest)?)
             .with_context(|| manifest.display().to_string())?;
-        ensure!(
-            settings.duration.is_finite() && settings.duration > 0.,
-            "duration must be positive"
-        );
-        ensure!(settings.particles <= 4096, "at most 4096 particles");
-        ensure!(
-            settings
-                .ribbon
-                .iter()
-                .chain(&settings.spark)
-                .all(|v| v.is_finite() && *v >= 0.),
-            "invalid emission color"
-        );
+        settings
+            .validate()
+            .with_context(|| manifest.display().to_string())?;
         let path = dir.join("atlas.png");
         let atlas = image::open(&path)
             .with_context(|| path.display().to_string())?

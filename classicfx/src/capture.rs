@@ -21,13 +21,14 @@ pub fn run(
         },
     ))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
-    let mut renderer = Renderer::new(&device, &queue, size, effect);
+    let mut renderer = Renderer::new(&device, size);
+    let scene = renderer.prepare(&device, &queue, effect);
     let mut staging = Readback::new(&device, size);
     let dir = reserve(out)?;
     let mut manifest = File::create(dir.join("frames.csv"))?;
     writeln!(manifest, "frame,time,yaw,pitch,zoom,width,height")?;
     for (index, &time) in times.iter().enumerate() {
-        let encoder = renderer.draw(&device, &queue, camera, time);
+        let encoder = renderer.draw(&device, &queue, &scene, camera, time);
         let image = staging.read(&device, &queue, encoder, renderer.image())?;
         let name = format!("{:04}.png", index + 1);
         image.save(dir.join(&name))?;
