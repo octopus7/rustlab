@@ -8,6 +8,17 @@ Rust Lab is a collection of Rust experiments in 3D effects and animation.
 
 [Abyssal Bind in 15 snapshots](skillbook/docs/abyssal-bind.md)
 
+## ClassicFX
+
+[ClassicFX](classicfx/) combines textured ribbon meshes and billboard particles. The [Starwell sample](classicfx/effects/starwell/) loops every six seconds. Edit `effect.toml` or replace `atlas.png` and restart the viewer to try a variation.
+
+```sh
+cargo run --release --manifest-path classicfx/Cargo.toml
+cargo run --release --manifest-path classicfx/Cargo.toml -- starwell --capture classicfx/captures --times 0,1.5,3
+```
+
+Drag to orbit, scroll to zoom and press **C** to reset the camera. **Space** toggles playback and **R** restarts the loop. Drag the timeline to inspect a frame.
+
 ## SFX Lab
 
 [SFX Lab](sfxlab/README.md) pairs a live showcase with an offline GPU renderer built for parallel work.

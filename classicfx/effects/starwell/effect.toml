@@ -1,0 +1,9 @@
+title = "Starwell"
+duration = 6.0
+particles = 180
+
+# Linear RGB emission. Values above 1 feed the bloom pass.
+ribbon = [0.045, 0.78, 1.65]
+spark = [1.9, 0.61, 0.12]
+
+# The top row of atlas.png holds the seal and trail masks, the bottom row the glow and star.

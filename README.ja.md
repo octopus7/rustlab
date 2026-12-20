@@ -8,6 +8,17 @@ Rust Lab は、Rust を使って 3D エフェクトとアニメーションを�
 
 [深淵の束縛の制作過程を15段階で比較](skillbook/docs/abyssal-bind.ja.md)
 
+## ClassicFX
+
+[ClassicFX](classicfx/) はテクスチャを貼ったリボンメッシュと、カメラの方を向くパーティクルを組み合わせます。[Starwell のサンプル](classicfx/effects/starwell/) は 6 秒でループします。`effect.toml` を編集するか `atlas.png` を差し替えてから、ビューアーを再起動すると変更を確認できます。
+
+```sh
+cargo run --release --manifest-path classicfx/Cargo.toml
+cargo run --release --manifest-path classicfx/Cargo.toml -- starwell --capture classicfx/captures --times 0,1.5,3
+```
+
+ドラッグでカメラを回転し、ホイールで拡大・縮小します。**C** で視点をリセットし、**Space** で再生と一時停止を切り替えます。**R** で先頭に戻り、タイムラインをドラッグすると任意のフレームを確認できます。
+
 ## SFX Lab
 
 [SFX Lab](sfxlab/README.ja.md) では、リアルタイムのショーケースと、並行作業向けのオフライン GPU レンダラーを組み合わせています。
