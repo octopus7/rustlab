@@ -1,0 +1,55 @@
+# Whole cycles per 2.5-second master loop. The room places each effect by ID.
+# Scale controls framing, independent of the physical mesh and parameter units.
+[[effects]]
+id = "crescent-slash"
+repeats = 3
+scale = 1.02
+params = { arc = 156, width = 0.78, sparks = 156, fade = 0.07 }
+
+[[effects]]
+id = "chain-lightning"
+repeats = 1
+scale = 1.02
+params = { strands = 4, branches = 4, arc_width = 1.15, branch_depth = 3, refresh_hz = 13 }
+
+[[effects]]
+id = "impact-flash"
+repeats = 3
+scale = 0.97
+params = { sparks = 144, spread_angle = 110, launch_speed = 9.5 }
+
+[[effects]]
+id = "healing-light"
+repeats = 1
+scale = 1.02
+params = { leaves = 40, leaf_size = 0.5, gold_share = 35 }
+
+[[effects]]
+id = "fireball"
+repeats = 1
+scale = 1.03
+params = { core_heat = 0.95, radius = 0.54, trail_length = 3.1, body_cards = 120, smoke_life = 1.1, smoke_density = 0.9 }
+
+[[effects]]
+id = "ground-slam"
+repeats = 1
+scale = 0.97
+params = { wave_speed = 5.25, cracks = 14, rock_height = 1.1 }
+
+[[effects]]
+id = "whirlwind"
+repeats = 1
+scale = 1.0
+params = { spin = 216, top_ratio = 2.6, spirals = 4 }
+
+[[effects]]
+id = "ice-spikes"
+repeats = 1
+scale = 1.03
+params = { crystals = 8, spacing = 0.45, spawn_delay = 0.07 }
+
+[[effects]]
+id = "poison-mist"
+repeats = 1
+scale = 1.0
+params = { spread_speed = 0.5, smoke_height = 1.5, wind_speed = 0.4 }

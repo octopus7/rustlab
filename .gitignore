@@ -1,0 +1,42 @@
+# Keep ZIP archives local, regardless of directory or extension case.
+*.[zZ][iI][pP]
+
+# Encoded video is a local deliverable.
+*.mp4
+*.m4v
+*.mov
+*.webm
+*.mkv
+*.avi
+*.wmv
+*.mpg
+*.mpeg
+*.m2ts
+*.mts
+*.ogv
+*.flv
+*.mxf
+*.3gp
+*.yuv
+*.h264
+*.h265
+
+# Keep capture runs, intermediate image sequences and timing data local.
+captures/
+frames/
+sequences/
+rendered-frames/
+video-frames/
+video-output/
+frames.csv
+*-frames.csv
+frames.ffconcat
+
+# Numbered frames exported outside the normal capture folders.
+[0-9][0-9][0-9][0-9].png
+[0-9][0-9][0-9][0-9][0-9][0-9].png
+frame[0-9]*.png
+frame[-_][0-9]*.png
+*[-_.][0-9][0-9][0-9][0-9].png
+[0-9][0-9][0-9][0-9].jpg
+[0-9][0-9][0-9][0-9].exr

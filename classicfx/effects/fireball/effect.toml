@@ -11,6 +11,15 @@ spark = [3.0, 0.89, 0.086]
 speed = 3.0
 trail_length = 2.8
 radius = 0.49
+body_cards = 96
 sparks = 130
 blast_radius = 1.35
 swirl = 1.25
+
+# Normalized temperatures. Cooling changes the falloff along each particle's life.
+core_heat = 1.0
+cooling = 1.0
+heat_variation = 0.4
+turbulence = 1.0
+smoke_density = 0.8
+smoke_life = 0.95

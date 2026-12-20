@@ -1,0 +1,23 @@
+/Binaries/
+/Build/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/User/
+/Plugins/**/Binaries/
+/Plugins/**/Intermediate/
+/Plugins/**/DerivedDataCache/
+/Plugins/**/Saved/
+/.vs/
+/.idea/
+/*.sln
+/*.slnx
+/*.log
+*_BuiltData.uasset
+/Tools/__pycache__/
+/Config/DefaultInput.ini
+# Build products are reproducible from the project, source atlases and preset.
+/Content/ClassicFX/
+/Content/__ExternalActors__/
+/Content/__ExternalObjects__/
+/Bake/

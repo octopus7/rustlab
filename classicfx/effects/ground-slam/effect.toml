@@ -1,0 +1,13 @@
+kind = "ground-slam"
+title = "Ground Slam"
+duration = 2.5
+center = [0.0, 0.235, 0.0]
+width = 5.8
+height = 3.58
+ribbon = [1.55, 0.14, 0.009]
+spark = [3.0, 1.23, 0.205]
+
+[params]
+wave_speed = 5.0
+cracks = 10
+rock_height = 0.9

@@ -10,24 +10,9 @@ Rust Lab は、Rust を使って 3D エフェクトとアニメーションを�
 
 ## ClassicFX
 
-[ClassicFX](classicfx/) はテクスチャを貼ったメッシュと、カメラの方を向くパーティクルを組み合わせます。上部のタブまたは **← / →** で [Starwell](classicfx/effects/starwell/) と 4 種類のファンタジーエフェクトを切り替えます。スライダーの値はビューアーを閉じるまで個別に保持されます。**Reset** で選択中のエフェクトを初期値に戻し、**H** で操作パネルの表示を切り替えます。
+[![ClassicFX の 3×3 画面で 9 種類のファンタジーエフェクトを比較](classicfx/docs/images/showcase.webp)](classicfx/README.ja.md)
 
-| エフェクト | 主な調整項目 |
-| --- | --- |
-| [三日月斬り](classicfx/effects/crescent-slash/effect.toml) | 振り角、刃の幅、残像数 |
-| [連鎖する稲妻](classicfx/effects/chain-lightning/effect.toml) | 連鎖回数、分岐数、更新頻度 |
-| [癒やしの光](classicfx/effects/healing-light/effect.toml) | 光線の数、上昇する粒子の数、蓮の花の大きさ |
-| [ファイアボール](classicfx/effects/fireball/effect.toml) | 飛行速度、炎の尾の長さ、爆発半径 |
-
-`--set` で今回の実行にだけ適用する値を指定できます。初期値は各エフェクトの `effect.toml` で変更します。
-
-```sh
-cargo run --release --manifest-path classicfx/Cargo.toml
-cargo run --release --manifest-path classicfx/Cargo.toml -- fireball --set trail_length=3.2 --set sparks=200
-cargo run --release --manifest-path classicfx/Cargo.toml -- starwell --capture classicfx/captures --times 0,1.5,3
-```
-
-ドラッグでカメラを回転し、ホイールで拡大・縮小します。**C** で視点をリセットし、**Space** で再生と一時停止を切り替えます。**R** で先頭に戻り、タイムラインをドラッグすると任意のフレームを確認できます。
+[ClassicFX](classicfx/README.ja.md) はメッシュ、テクスチャ、パーティクルを組み合わせたエフェクト集です。3×3 の画面で 9 種類の動きを比較し、各区画のスライダー 3 本でその場で調整できます。
 
 ## SFX Lab
 

@@ -1,0 +1,13 @@
+kind = "impact-flash"
+title = "Impact Flash"
+duration = 0.75
+center = [0.17, 1.31, 0.0]
+width = 3.4
+height = 2.18
+ribbon = [2.35, 0.98, 0.105]
+spark = [3.0, 1.4, 0.105]
+
+[params]
+sparks = 96
+spread_angle = 100
+launch_speed = 9.0

@@ -1,18 +1,23 @@
 kind = "crescent-slash"
 title = "Crescent Slash"
-duration = 2.4
-center = [0.0, 1.0, 0.0]
+duration = 0.8
+center = [0.0, 1.04, 0.0]
 width = 4.8
-height = 3.05
+height = 3.23
 ribbon = [0.73, 0.058, 2.15]
 spark = [2.0, 0.55, 0.19]
 
-# The 2x2 mask tiles hold brushed light, the cutting edge, a soft glow and a glint.
+# The top two masks wrap along U. The bottom two hold a soft glow and a glint.
 [params]
 arc = 144.0
 radius = 1.8
 tilt = 25.0
 width = 0.72
-echoes = 3
+# Seconds per swing, between hits, and for the blade to fade after contact.
+swing = 0.07
+interval = 0.18
+fade = 0.06
+scroll = 5.0
+tail = 1.35
 sparks = 128
-speed = 2.4
+speed = 6.0

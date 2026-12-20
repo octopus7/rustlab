@@ -10,24 +10,9 @@ Rust Lab is a collection of Rust experiments in 3D effects and animation.
 
 ## ClassicFX
 
-[ClassicFX](classicfx/) combines textured meshes and billboard particles. Open [Starwell](classicfx/effects/starwell/) or select one of four fantasy effects. Use the tabs or **← / →** to switch. The viewer keeps each effect’s slider values until you close it. **Reset** restores the selected effect’s defaults. **H** toggles the controls.
+[![ClassicFX shows nine fantasy effects in a 3×3 grid](classicfx/docs/images/showcase.webp)](classicfx/README.md)
 
-| Effect | Example controls |
-| --- | --- |
-| [Crescent Slash](classicfx/effects/crescent-slash/effect.toml) | Sweep angle, blade width, afterimages |
-| [Chain Lightning](classicfx/effects/chain-lightning/effect.toml) | Jumps, branches per arc, refresh rate |
-| [Healing Light](classicfx/effects/healing-light/effect.toml) | Light rays, rising motes, lotus size |
-| [Fireball](classicfx/effects/fireball/effect.toml) | Flight speed, trail length, blast radius |
-
-Use `--set` to override parameters for one run. Edit the effect’s `effect.toml` to change its defaults.
-
-```sh
-cargo run --release --manifest-path classicfx/Cargo.toml
-cargo run --release --manifest-path classicfx/Cargo.toml -- fireball --set trail_length=3.2 --set sparks=200
-cargo run --release --manifest-path classicfx/Cargo.toml -- starwell --capture classicfx/captures --times 0,1.5,3
-```
-
-Drag to orbit, scroll to zoom and press **C** to reset the camera. **Space** toggles playback and **R** restarts the loop. Drag the timeline to inspect a frame.
+[ClassicFX](classicfx/README.md) builds fantasy effects from meshes, textures and particles. Compare nine effects in a 3×3 view and adjust each one with three live sliders.
 
 ## SFX Lab
 

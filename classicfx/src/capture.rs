@@ -21,7 +21,7 @@ pub fn run(
         },
     ))?;
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
-    let mut renderer = Renderer::new(&device, size);
+    let mut renderer = Renderer::new(&device, &queue, size);
     let scene = renderer.prepare(&device, &queue, effect);
     let mut staging = Readback::new(&device, size);
     let dir = reserve(out)?;

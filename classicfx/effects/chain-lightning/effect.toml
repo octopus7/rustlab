@@ -1,19 +1,24 @@
 kind = "chain-lightning"
 title = "Chain Lightning"
 duration = 4.0
-center = [0.0, 0.94, 0.0]
-width = 6.3
-height = 3.75
+center = [0.0, 1.05, 0.0]
+width = 6.5
+height = 3.95
 ribbon = [0.29, 0.20, 2.4]
 spark = [0.44, 1.29, 2.1]
 
 # The top tiles hold a rune and an arc. The bottom tiles hold a halo and a flare.
 [params]
 jumps = 4
+strands = 4
 branches = 3
-jitter = 0.22
-refresh_hz = 18
-arc_width = 1.0
+branch_depth = 3
+branch_chance = 0.80
 branch_length = 0.72
+jitter = 0.27
+refresh_hz = 15
+arc_width = 1.0
 jump_delay = 0.16
-sparks = 16
+discharge_time = 0.72
+afterglow = 1.12
+sparks = 24

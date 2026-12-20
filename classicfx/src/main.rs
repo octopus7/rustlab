@@ -1,3 +1,4 @@
+mod bake;
 mod capture;
 mod effect;
 mod effects;
@@ -21,6 +22,12 @@ struct Args {
     /// Print effect IDs without opening a window or starting the GPU.
     #[arg(long, conflicts_with_all = ["id", "capture", "paused", "set"])]
     list: bool,
+    /// Compare four (2x2) or nine (3x3) effects with independent controls.
+    #[arg(long, num_args=0..=1, default_missing_value="2", value_parser=clap::value_parser!(u8).range(2..=3), conflicts_with_all = ["id", "list", "set"])]
+    grid: Option<u8>,
+    /// Capture the simultaneous 15-second slider demonstration at 60 fps.
+    #[arg(long, requires_all = ["grid", "capture"], conflicts_with = "time")]
+    demo: bool,
     /// Override one effect parameter. Repeat for multiple controls.
     #[arg(long, value_name = "KEY=VALUE")]
     set: Vec<String>,
@@ -29,6 +36,12 @@ struct Args {
     /// Start the viewer paused.
     #[arg(long, conflicts_with = "capture")]
     paused: bool,
+    /// Bake one ID, or all nine showcase presets, as UE 5.9 geometry clips.
+    #[arg(long, value_name = "DIR", conflicts_with_all = ["capture", "list", "grid", "paused", "time", "floor"])]
+    bake_ue59: Option<PathBuf>,
+    /// Override the nine-effect showcase preset file.
+    #[arg(long, requires = "bake_ue59", conflicts_with_all = ["id", "set"])]
+    preset: Option<PathBuf>,
     /// Render PNGs into a fresh directory under DIR.
     #[arg(long, value_name = "DIR")]
     capture: Option<PathBuf>,
@@ -102,9 +115,21 @@ fn main() -> Result<()> {
         }
         Ok(effect)
     };
-    if let Some(out) = args.capture {
+    if let Some(out) = &args.bake_ue59 {
+        if let Some(id) = &args.id {
+            bake::single(out, id, load(selected)?, args.camera)
+        } else {
+            ensure!(
+                args.set.is_empty(),
+                "specify an effect ID to use --set when baking"
+            );
+            bake::showcase(out, &args.root, args.preset.as_deref(), args.camera)
+        }
+    } else if let Some(out) = &args.capture
+        && args.grid.is_none()
+    {
         capture::run(
-            &out,
+            out,
             [args.width, args.height],
             load(selected)?,
             args.camera,
@@ -112,7 +137,7 @@ fn main() -> Result<()> {
         )
     } else {
         let effects = (0..ids.len()).map(load).collect::<Result<Vec<_>>>()?;
-        player::run(effects, selected, args.camera, args.time[0], args.paused)
+        player::run(effects, selected, args)
     }
 }
 
@@ -131,6 +156,11 @@ mod tests {
             "chain-lightning",
             "healing-light",
             "fireball",
+            "impact-flash",
+            "ground-slam",
+            "whirlwind",
+            "ice-spikes",
+            "poison-mist",
         ] {
             assert!(ids.iter().any(|s| s == id));
             let fx = Effect::load(&args.root.join(id))?.settings;
@@ -163,7 +193,7 @@ mod tests {
                 assert!(fx.set(c.key, c.min + c.step * 0.5).is_err());
                 assert!(fx.set(c.key, f32::NAN).is_err());
                 let mut changed = false;
-                for t in [0.08, 0.33, 0.61, 1.13] {
+                for t in [0., 0.015, 0.08, 0.18, 0.33, 0.61, 1.13] {
                     let mut sample = |value| -> Result<Vec<f32>> {
                         fx.set(c.key, value)?;
                         mesh.frame(&fx, args.camera, 16. / 9., t);
@@ -189,7 +219,18 @@ mod tests {
         assert!(parse("").is_ok());
         assert!(parse("starwell --time 0.25 --paused --yaw -35").is_ok());
         assert!(parse("--capture captures --times 0,2,4").is_ok());
+        assert!(parse("--grid --paused").is_ok());
+        assert!(parse("--grid 3 --demo --capture captures").is_ok());
+        assert!(parse("--grid --demo --capture captures").is_ok());
+        assert!(parse("--grid --capture captures --width 1920 --height 1080").is_ok());
         for invalid in [
+            "--grid fireball",
+            "--grid 4",
+            "--grid --set sparks=10",
+            "--grid --list",
+            "--grid --demo",
+            "--demo --capture captures",
+            "--grid --demo --capture captures --time 2",
             "--time 0,1",
             "--time NaN",
             "--pitch 90",

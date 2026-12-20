@@ -1,15 +1,20 @@
 mod chain_lightning;
 mod crescent_slash;
 mod fireball;
+mod ground_slam;
 mod healing_light;
+mod ice_spikes;
+mod impact_flash;
+mod poison_mist;
 mod starwell;
+mod whirlwind;
 
 use crate::{
     effect::{Control, Settings},
     mesh::{Mesh, View},
 };
 
-#[derive(Clone, Copy, Default, Debug, PartialEq, serde::Deserialize)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
     #[default]
@@ -18,6 +23,11 @@ pub enum Kind {
     ChainLightning,
     HealingLight,
     Fireball,
+    ImpactFlash,
+    GroundSlam,
+    Whirlwind,
+    IceSpikes,
+    PoisonMist,
 }
 
 impl Kind {
@@ -28,6 +38,11 @@ impl Kind {
             Self::ChainLightning => chain_lightning::CONTROLS,
             Self::HealingLight => healing_light::CONTROLS,
             Self::Fireball => fireball::CONTROLS,
+            Self::ImpactFlash => impact_flash::CONTROLS,
+            Self::GroundSlam => ground_slam::CONTROLS,
+            Self::Whirlwind => whirlwind::CONTROLS,
+            Self::IceSpikes => ice_spikes::CONTROLS,
+            Self::PoisonMist => poison_mist::CONTROLS,
         }
     }
 
@@ -38,6 +53,11 @@ impl Kind {
             Self::ChainLightning => chain_lightning::draw(mesh, fx, view, time),
             Self::HealingLight => healing_light::draw(mesh, fx, view, time),
             Self::Fireball => fireball::draw(mesh, fx, view, time),
+            Self::ImpactFlash => impact_flash::draw(mesh, fx, view, time),
+            Self::GroundSlam => ground_slam::draw(mesh, fx, view, time),
+            Self::Whirlwind => whirlwind::draw(mesh, fx, view, time),
+            Self::IceSpikes => ice_spikes::draw(mesh, fx, view, time),
+            Self::PoisonMist => poison_mist::draw(mesh, fx, view, time),
         }
     }
 }

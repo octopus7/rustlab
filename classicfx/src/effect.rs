@@ -14,6 +14,9 @@ pub struct Camera {
     /// Magnification (0.4..4).
     #[arg(long, default_value_t = 1.)]
     pub zoom: f32,
+    /// Draw the reference grid on the ground plane.
+    #[arg(long)]
+    pub floor: bool,
 }
 
 pub struct Control {
@@ -25,6 +28,11 @@ pub struct Control {
 }
 
 impl Control {
+    pub fn snap(&self, value: f32) -> f32 {
+        let tick = ((value - self.min) / self.step).round();
+        (self.min + tick * self.step).clamp(self.min, self.max)
+    }
+
     pub const fn new(
         key: &'static str,
         label: &'static str,
@@ -92,9 +100,30 @@ pub struct Settings {
     pub params: BTreeMap<String, f32>,
     #[serde(skip)]
     pub defaults: BTreeMap<String, f32>,
+    /// Continuity correction in degrees when the vortex speed changes.
+    #[serde(skip)]
+    pub spin_offset: f32,
 }
 
 impl Settings {
+    pub fn frame_width(&self) -> f32 {
+        // Leave room for the near end of a long, diagonal row of crystals.
+        if self.kind == Kind::IceSpikes {
+            let span = (self.param("crystals") - 1.) * self.param("spacing");
+            self.width.max(span + 3.25)
+        } else {
+            self.width
+        }
+    }
+
+    /// Anchor the current angle when a control changes angular velocity.
+    pub fn anchor_spin(&mut self, previous: f32, time: f32) {
+        if self.kind == Kind::Whirlwind && self.param("spin") != previous {
+            let correction = (previous - self.param("spin")) * time.rem_euclid(self.duration);
+            self.spin_offset = (self.spin_offset + correction).rem_euclid(360.);
+        }
+    }
+
     pub fn param(&self, key: &str) -> f32 {
         self.params[key]
     }

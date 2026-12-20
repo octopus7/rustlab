@@ -1,0 +1,13 @@
+kind = "ice-spikes"
+title = "Ice Spikes"
+duration = 3.0
+center = [-0.06, 0.92, 0.0]
+width = 7.85
+height = 4.1
+ribbon = [0.007, 0.70, 1.50]
+spark = [1.53, 2.34, 2.8]
+
+[params]
+crystals = 7
+spacing = 0.42
+spawn_delay = 0.06

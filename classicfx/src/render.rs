@@ -3,7 +3,32 @@ use crate::{
     mesh::{Mesh, Vertex},
 };
 use eframe::wgpu::{self as gpu, util::DeviceExt};
+use glam::vec3;
 use skillbook::render::{AA, Bloom, DEPTH, Film, HDR};
+
+/// Linear RGB, from cooling embers to the blue-white center of a fireball.
+/// The lookup is indexed by relative heat, independent of HDR brightness.
+fn heat_ramp() -> [[u8; 4]; 256] {
+    let stops = [
+        (0.00, vec3(0.05, 0.001, 0.002)),
+        (0.25, vec3(0.74, 0.006, 0.007)),
+        (0.50, vec3(1.00, 0.095, 0.003)),
+        (0.72, vec3(1.00, 0.600, 0.016)),
+        (0.86, vec3(1.00, 0.950, 0.480)),
+        (1.00, vec3(0.28, 0.720, 1.000)),
+    ];
+    std::array::from_fn(|i| {
+        let heat = i as f32 / 255.;
+        let end = stops.partition_point(|&(t, _)| t < heat).max(1);
+        let (a, cold) = stops[end - 1];
+        let (b, hot) = stops[end];
+        let color = cold.lerp(hot, (heat - a) / (b - a));
+        color
+            .extend(1.)
+            .to_array()
+            .map(|v| (v * 255.).round() as u8)
+    })
+}
 
 pub struct Scene {
     pub settings: Settings,
@@ -15,12 +40,13 @@ pub struct Renderer {
     bloom: Bloom,
     pipeline: gpu::RenderPipeline,
     camera: gpu::Buffer,
+    ramp: gpu::TextureView,
     mesh: Mesh,
     vertices: Option<gpu::Buffer>,
 }
 
 impl Renderer {
-    pub fn new(device: &gpu::Device, size: [u32; 2]) -> Self {
+    pub fn new(device: &gpu::Device, queue: &gpu::Queue, size: [u32; 2]) -> Self {
         let shader = device.create_shader_module(gpu::include_wgsl!("scene.wgsl"));
         let pipeline = device.create_render_pipeline(&gpu::RenderPipelineDescriptor {
             label: Some("ClassicFX"),
@@ -33,7 +59,7 @@ impl Renderer {
                     array_stride: size_of::<Vertex>() as u64,
                     step_mode: gpu::VertexStepMode::Vertex,
                     attributes: &const {
-                        gpu::vertex_attr_array![0=>Float32x3, 1=>Float32x2, 2=>Float32x3]
+                        gpu::vertex_attr_array![0=>Float32x3, 1=>Float32x2, 2=>Float32x3, 3=>Uint32, 4=>Float32x4]
                     },
                 })],
             },
@@ -43,14 +69,7 @@ impl Renderer {
                 compilation_options: Default::default(),
                 targets: &[Some(gpu::ColorTargetState {
                     format: HDR,
-                    blend: Some(gpu::BlendState {
-                        color: gpu::BlendComponent {
-                            src_factor: gpu::BlendFactor::One,
-                            dst_factor: gpu::BlendFactor::One,
-                            operation: gpu::BlendOperation::Add,
-                        },
-                        alpha: gpu::BlendComponent::REPLACE,
-                    }),
+                    blend: Some(gpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: gpu::ColorWrites::ALL,
                 })],
             }),
@@ -75,6 +94,27 @@ impl Renderer {
             usage: gpu::BufferUsages::UNIFORM | gpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let ramp = device
+            .create_texture_with_data(
+                queue,
+                &gpu::TextureDescriptor {
+                    label: Some("Fire temperature"),
+                    size: gpu::Extent3d {
+                        width: 256,
+                        height: 1,
+                        depth_or_array_layers: 1,
+                    },
+                    dimension: gpu::TextureDimension::D1,
+                    format: gpu::TextureFormat::Rgba8Unorm,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    usage: gpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                },
+                Default::default(),
+                bytemuck::cast_slice(&heat_ramp()),
+            )
+            .create_view(&Default::default());
         let bloom = Bloom::new(device);
         let film = Film::new(device, &bloom, size);
         Self {
@@ -82,6 +122,7 @@ impl Renderer {
             bloom,
             pipeline,
             camera,
+            ramp,
             mesh: Mesh::default(),
             vertices: None,
         }
@@ -129,6 +170,10 @@ impl Renderer {
                 gpu::BindGroupEntry {
                     binding: 2,
                     resource: gpu::BindingResource::Sampler(&sampler),
+                },
+                gpu::BindGroupEntry {
+                    binding: 3,
+                    resource: gpu::BindingResource::TextureView(&self.ramp),
                 },
             ],
         });

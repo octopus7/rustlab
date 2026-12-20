@@ -1,3 +1,5 @@
+mod grid;
+
 use crate::{
     effect::{Camera, Effect, Settings},
     render::{Renderer, Scene},
@@ -14,9 +16,15 @@ const MUTED: Color32 = Color32::from_rgb(152, 175, 199);
 const ACCENT: Color32 = Color32::from_rgb(110, 226, 233);
 const TRACK: Color32 = Color32::from_rgb(43, 60, 80);
 
+// Windows drivers may tear down shared adapter handles when two offscreen
+// tests create and destroy separate devices concurrently.
+#[cfg(test)]
+static GPU_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 struct Player {
     renderer: Renderer,
     scenes: Vec<Scene>,
+    grid: Option<grid::Grid>,
     selected: usize,
     show_controls: Option<bool>,
     texture: egui::TextureId,
@@ -26,7 +34,7 @@ struct Player {
     paused: bool,
 }
 
-fn parameters(ui: &mut Ui, rect: Rect, fx: &mut Settings) {
+fn parameters(ui: &mut Ui, rect: Rect, fx: &mut Settings, compact: bool) {
     let mut panel = ui.new_child(
         egui::UiBuilder::new()
             .id_salt(fx.title.as_str())
@@ -56,12 +64,26 @@ fn parameters(ui: &mut Ui, rect: Rect, fx: &mut Settings) {
 
     let controls = fx.kind.controls();
     let row = ((area.height() - 56.) / controls.len() as f32).min(64.);
-    panel.spacing_mut().slider_width = area.width();
+    let mut rail = area;
+    let font_size = if compact {
+        rail.min.x += 117.;
+        rail.max.x -= 46.;
+        12.
+    } else {
+        14.
+    };
+    panel.spacing_mut().slider_width = rail.width();
     panel.visuals_mut().selection.bg_fill = ACCENT;
     panel.visuals_mut().widgets.inactive.bg_fill = TRACK;
     panel.visuals_mut().widgets.inactive.fg_stroke.color = TEXT;
     for (i, c) in controls.iter().enumerate() {
-        let y = area.top() + 59. + row * i as f32;
+        let top = area.top() + row * i as f32;
+        let y = if compact {
+            top + 50. + row * 0.5
+        } else {
+            top + 59.
+        };
+        let slider_y = if compact { y } else { y + row * 0.47 };
         let value = fx.params.get_mut(c.key).expect("validated control");
         // Integer ticks preserve fractional increments and loop-safe rotation steps.
         let mut tick = ((*value - c.min) / c.step).round() as i32;
@@ -69,10 +91,8 @@ fn parameters(ui: &mut Ui, rect: Rect, fx: &mut Settings) {
         let slider = egui::Slider::new(&mut tick, 0..=last)
             .show_value(false)
             .trailing_fill(true);
-        let bounds = Rect::from_center_size(
-            pos2(area.center().x, y + row * 0.47),
-            vec2(area.width(), 18.),
-        );
+        let bounds =
+            Rect::from_center_size(pos2(rail.center().x, slider_y), vec2(rail.width(), 18.));
         let edit = panel.place(bounds, slider).on_hover_text(format!(
             "{}   ·   {} to {}   ·   Double-click to reset",
             c.key, c.min, c.max
@@ -94,14 +114,14 @@ fn parameters(ui: &mut Ui, rect: Rect, fx: &mut Settings) {
             pos2(area.left(), y),
             Align2::LEFT_CENTER,
             c.label,
-            FontId::proportional(14.),
+            FontId::proportional(font_size),
             TEXT,
         );
         p.text(
             pos2(area.right(), y),
             Align2::RIGHT_CENTER,
             format!("{value:.precision$}"),
-            FontId::monospace(14.),
+            FontId::monospace(font_size),
             ACCENT,
         );
     }
@@ -116,7 +136,7 @@ impl Player {
         time: f32,
         paused: bool,
     ) -> Self {
-        let renderer = Renderer::new(&gpu.device, [32, 32]);
+        let renderer = Renderer::new(&gpu.device, &gpu.queue, [32, 32]);
         let scenes: Vec<_> = effects
             .into_iter()
             .map(|effect| renderer.prepare(&gpu.device, &gpu.queue, effect))
@@ -129,6 +149,7 @@ impl Player {
         Self {
             time: time.rem_euclid(scenes[selected].settings.duration),
             renderer,
+            grid: grid::Grid::new(&scenes),
             scenes,
             selected,
             show_controls: None,
@@ -193,8 +214,28 @@ impl Player {
             self.show_controls = Some(!self.controls_visible());
         }
         let left = rect.left() + 145.;
-        let width = toggle.left() - left - 22.;
-        if width >= count as f32 * 112. {
+        let mut right = toggle.left();
+        if let Some(grid) = &mut self.grid {
+            for side in 2..=if grid.has_nine() { 3 } else { 2 } {
+                let button = Rect::from_center_size(pos2(right - 42., y), vec2(64., 30.));
+                if ui
+                    .place(
+                        button,
+                        egui::Button::new(format!("{side} × {side}")).fill(TRACK),
+                    )
+                    .on_hover_text("Compare effects    G to switch back")
+                    .clicked()
+                {
+                    grid.active = true;
+                    grid.side = side;
+                    self.time = 0.;
+                    ui.ctx().request_repaint();
+                }
+                right = button.left();
+            }
+        }
+        let width = right - left - 22.;
+        if width >= count as f32 * 148. {
             let tab_width = (width / count as f32).min(155.);
             for (i, scene) in self.scenes.iter().enumerate() {
                 let tab = Rect::from_center_size(
@@ -306,6 +347,39 @@ impl Player {
     fn paint(&mut self, ui: &mut Ui, gpu: &RenderState) {
         let rect = ui.max_rect();
         ui.painter().rect_filled(rect, 0, PANEL);
+        if let Some(grid) = &mut self.grid {
+            if ui.input(|i| i.key_pressed(Key::G) || (grid.active && i.key_pressed(Key::Escape))) {
+                grid.active = !grid.active;
+                self.time = 0.;
+            }
+            if grid.active {
+                if ui.input(|i| i.key_pressed(Key::Space)) {
+                    self.paused = !self.paused;
+                }
+                if !self.paused {
+                    self.time += ui.input(|i| i.stable_dt.min(0.1));
+                    ui.ctx().request_repaint();
+                }
+                if ui.input(|i| i.key_pressed(Key::R)) {
+                    self.time = 0.;
+                }
+                if let Some(index) = grid.draw(
+                    ui,
+                    gpu,
+                    &mut self.renderer,
+                    &mut self.scenes,
+                    self.home,
+                    self.time,
+                ) {
+                    self.selected = index;
+                    self.time = self.time.rem_euclid(self.scenes[index].settings.duration);
+                    self.camera = self.home;
+                    grid.active = false;
+                    ui.ctx().request_repaint();
+                }
+                return;
+            }
+        }
         if !self.paused {
             let dt = ui.input(|i| i.stable_dt.min(0.1));
             self.time = (self.time + dt).rem_euclid(self.scenes[self.selected].settings.duration);
@@ -314,11 +388,23 @@ impl Player {
         self.transport(ui, rect);
         let mut area = rect.shrink2(vec2(0., 56.));
         if self.controls_visible() {
-            let width = (rect.width() * 0.23).clamp(232., 304.);
+            // Use the same panel width across tabs, even on a short screen.
+            let compact = self
+                .scenes
+                .iter()
+                .any(|s| area.height() - 56. < 44. * s.settings.kind.controls().len() as f32);
+            let width = if compact {
+                304.
+            } else {
+                (rect.width() * 0.23).clamp(232., 304.)
+            };
             let mut panel = area;
             area.max.x -= width;
             panel.min.x = area.right();
-            parameters(ui, panel, &mut self.scenes[self.selected].settings);
+            let fx = &mut self.scenes[self.selected].settings;
+            let previous = fx.params.get("spin").copied().unwrap_or_default();
+            parameters(ui, panel, fx, compact);
+            fx.anchor_spin(previous, self.time);
         }
         let drag = ui
             .interact(area, ui.id().with("orbit"), Sense::drag())
@@ -371,16 +457,28 @@ impl eframe::App for Player {
     }
 }
 
-pub fn run(
-    effects: Vec<Effect>,
-    selected: usize,
-    camera: Camera,
-    time: f32,
-    paused: bool,
-) -> anyhow::Result<()> {
+pub fn run(effects: Vec<Effect>, selected: usize, args: crate::Args) -> anyhow::Result<()> {
+    if let Some(side) = args.grid {
+        grid::validate(&effects, side.into())?;
+    }
+    if let Some(out) = &args.capture {
+        return grid::capture(
+            out,
+            [args.width, args.height],
+            effects,
+            args.camera,
+            &args.time,
+            args.demo,
+            args.grid.expect("grid capture").into(),
+        );
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1280., 832.])
+            .with_inner_size(if args.grid.is_some() {
+                [1440., 810.]
+            } else {
+                [1280., 832.]
+            })
             .with_min_inner_size([720., 480.]),
         ..Default::default()
     };
@@ -389,10 +487,22 @@ pub fn run(
         options,
         Box::new(move |cc| {
             cc.egui_ctx.set_theme(egui::Theme::Dark);
+            grid::fonts(&cc.egui_ctx);
             let gpu = cc.wgpu_render_state.as_ref().expect("wgpu renderer");
-            Ok(Box::new(Player::new(
-                gpu, effects, selected, camera, time, paused,
-            )))
+            let mut player = Player::new(
+                gpu,
+                effects,
+                selected,
+                args.camera,
+                args.time[0],
+                args.paused,
+            );
+            if let (Some(grid), Some(side)) = (&mut player.grid, args.grid) {
+                grid.active = true;
+                grid.side = side.into();
+                player.time = args.time[0];
+            }
+            Ok(Box::new(player))
         }),
     )
     .map_err(|err| anyhow::anyhow!("{err}"))
@@ -407,6 +517,7 @@ mod tests {
     #[test]
     #[ignore = "requires a graphics adapter, no window"]
     fn offscreen_player() -> anyhow::Result<()> {
+        let _guard = GPU_TEST.lock().unwrap();
         let gpu = pollster::block_on(RenderState::create(
             &Default::default(),
             &wgpu::Instance::default(),
@@ -443,8 +554,9 @@ mod tests {
         }
 
         // Exercise the live view, including growing the GPU buffer, while paused.
-        let click = |player: &mut Player, x, y| {
+        let click_at = |player: &mut Player, size, x, y| {
             let pos = pos2(x, y);
+            frame(player, size, vec![]).drop_without_applying_deltas();
             for pressed in [true, false] {
                 let events = vec![
                     egui::Event::PointerMoved(pos),
@@ -455,11 +567,29 @@ mod tests {
                         modifiers: Default::default(),
                     },
                 ];
-                frame(player, [1280, 832], events).drop_without_applying_deltas();
+                frame(player, size, events).drop_without_applying_deltas();
             }
-            frame(player, [1280, 832], vec![]).drop_without_applying_deltas();
+            frame(player, size, vec![]).drop_without_applying_deltas();
         };
-        click(&mut player, 379., 28.);
+        let click = |player: &mut Player, x, y| click_at(player, [1280, 832], x, y);
+        let navigate = |player: &mut Player, key| {
+            for pressed in [true, false] {
+                frame(
+                    player,
+                    [1280, 832],
+                    vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: Default::default(),
+                    }],
+                )
+                .drop_without_applying_deltas();
+            }
+        };
+        player.selected = 0;
+        navigate(&mut player, Key::ArrowRight);
         assert_eq!(
             player.scenes[player.selected].settings.kind,
             crate::effects::Kind::ChainLightning
@@ -468,10 +598,13 @@ mod tests {
         let initial = player.scenes[index].settings.param("jumps");
         click(&mut player, 1255., 145.);
         assert_eq!(player.scenes[index].settings.param("jumps"), 6.);
-        click(&mut player, 531., 28.);
+        navigate(&mut player, Key::ArrowRight);
         assert_ne!(player.selected, index);
-        click(&mut player, 379., 28.);
+        navigate(&mut player, Key::ArrowLeft);
         assert_eq!(player.scenes[player.selected].settings.param("jumps"), 6.);
+        // The last slider must stay accessible above the playback bar.
+        click_at(&mut player, [720, 480], 649., 406.);
+        assert_eq!(player.scenes[index].settings.param("sparks"), 40.);
         click(&mut player, 1232., 82.);
         assert_eq!(player.scenes[index].settings.param("jumps"), initial);
         click(&mut player, 1210., 28.);

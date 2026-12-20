@@ -1,0 +1,14 @@
+kind = "whirlwind"
+title = "Whirlwind"
+duration = 5.0
+center = [0.0, 1.52, 0.0]
+width = 4.4
+height = 4.12
+ribbon = [0.018, 0.84, 0.72]
+spark = [1.92, 0.68, 0.095]
+
+# Wind and rim masks repeat horizontally. The lower tiles hold a halo and dust.
+[params]
+spin = 288
+top_ratio = 2.4
+spirals = 3
